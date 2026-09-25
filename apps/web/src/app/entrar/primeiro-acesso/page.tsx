@@ -7,34 +7,55 @@
  * painel institucional com o shader da landing à direita. As três telas de entrada
  * (entrar, primeiro acesso, recuperar) e o consentimento são a mesma porta.
  *
- * Alcançada depois de entrar com senha provisória. Sem backend ainda (Onda F),
- * então não há chamada real de troca — o que importa aqui é a validação e o
- * destino correto ao final, que já ficam prontos para a API entrar por baixo.
+ * Alcançada depois de entrar com senha provisória.
+ *
+ * 🔴 ATÉ AQUI ELA NÃO TROCAVA SENHA NENHUMA. O envio era
+ * `await new Promise((r) => setTimeout(r, 350))` seguido de um redirecionamento
+ * para o painel — a pessoa definia a senha, era levada para dentro do sistema, e
+ * a provisória continuava valendo no servidor. O comentário deste cabeçalho
+ * dizia que não havia backend "ainda (Onda F)"; `POST /conta/senha` existe e
+ * funciona, com conferência da senha atual e revogação das sessões.
+ *
+ * A SENHA ATUAL VIROU CAMPO porque a rota exige — e exige com razão: sem ela,
+ * qualquer sessão aberta num computador esquecido trocaria a senha da pessoa.
+ *
+ * O DESTINO É `/entrar`, e não o painel: a rota revoga todas as sessões ativas
+ * ao gravar, inclusive esta. Seguir para dentro com token revogado só troca a
+ * tela de senha por uma tela de erro.
  */
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { FundoOrganico } from '@/components/fundo-organico';
-import { Botao, Campo } from '@/componentes/sistema/primitivos';
-import { DESTINO_POR_PERFIL, useSessao } from '@/sistema/sessao';
+import { Aviso, Botao, Campo } from '@/componentes/sistema/primitivos';
+import { ErroDaFonte } from '@/sistema/erros';
+import { trocarSenha } from '@/sistema/fonte';
+import { useSessao } from '@/sistema/sessao';
 
 const TAMANHO_MINIMO_DA_SENHA = 10;
 
 export default function PrimeiroAcessoPage() {
+  const [senhaAtual, setSenhaAtual] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
   const [erroSenha, setErroSenha] = useState<string | null>(null);
   const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const { usuario } = useSessao();
+  const [falha, setFalha] = useState<string | null>(null);
+  const { sair } = useSessao();
   const router = useRouter();
 
   async function aoEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     setErroSenha(null);
     setErroConfirmacao(null);
+    setFalha(null);
 
     let temErro = false;
+    if (senhaAtual.length === 0) {
+      setFalha('Informe a senha provisória que você usou para entrar.');
+      temErro = true;
+    }
     if (senha.length < TAMANHO_MINIMO_DA_SENHA) {
       setErroSenha(`A senha precisa ter pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`);
       temErro = true;
@@ -46,8 +67,21 @@ export default function PrimeiroAcessoPage() {
     if (temErro) return;
 
     setEnviando(true);
-    await new Promise((resolver) => setTimeout(resolver, 350));
-    router.replace(usuario ? DESTINO_POR_PERFIL[usuario.perfil] : '/entrar');
+    setFalha(null);
+    try {
+      await trocarSenha(senhaAtual, senha);
+      /* A sessão já morreu no servidor; descartar a local evita que a próxima
+         tela tente usar um token revogado antes de perceber. */
+      await sair();
+      router.replace('/entrar?senha=trocada');
+    } catch (causa: unknown) {
+      setFalha(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível trocar a senha agora. Tente de novo em instantes.',
+      );
+      setEnviando(false);
+    }
   }
 
   return (
@@ -73,6 +107,16 @@ export default function PrimeiroAcessoPage() {
 
           <form onSubmit={aoEnviar} className="mt-6 flex flex-col gap-4" noValidate>
             <Campo
+              rotulo="Senha provisória"
+              type="password"
+              autoComplete="current-password"
+              value={senhaAtual}
+              onChange={(evento) => setSenhaAtual(evento.target.value)}
+              ajuda="A que você recebeu e usou para entrar agora."
+              disabled={enviando}
+              required
+            />
+            <Campo
               rotulo="Nova senha"
               type="password"
               autoComplete="new-password"
@@ -93,6 +137,11 @@ export default function PrimeiroAcessoPage() {
               disabled={enviando}
               required
             />
+            {falha && (
+              <Aviso tom="grave" titulo="A senha não foi trocada">
+                {falha}
+              </Aviso>
+            )}
             <Botao type="submit" tamanho="amplo" disabled={enviando} className="mt-1">
               {enviando ? 'Salvando…' : 'Salvar e continuar'}
             </Botao>

@@ -412,6 +412,22 @@ export async function pedirContatoComEnfermagem(motivo: string | null): Promise<
  * A rota aceita `{ descricao }` e mais nada — o `reacao` que ia junto era
  * descartado em silêncio, porque a tabela não tem a coluna.
  */
+/**
+ * Troca a senha de quem está logado.
+ *
+ * A rota REVOGA TODAS AS SESSÕES ativas do usuário depois de gravar — inclusive
+ * a que fez a chamada. Quem chama precisa mandar a pessoa para a porta de novo;
+ * seguir para o painel com um token revogado só troca a tela de senha por uma
+ * tela de erro.
+ */
+export async function trocarSenha(senhaAtual: string, senhaNova: string): Promise<void> {
+  if (!usandoApi) return;
+  await chamar<unknown>('/conta/senha', {
+    metodo: 'POST',
+    corpo: { senhaAtual, senhaNova },
+  });
+}
+
 export async function registrarAlergia(descricao: string): Promise<void> {
   if (!usandoApi) return;
   await chamar<unknown>('/paciente/alergias', {
