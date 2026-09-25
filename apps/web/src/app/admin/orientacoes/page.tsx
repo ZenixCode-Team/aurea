@@ -71,12 +71,17 @@ export default function PaginaDeOrientacoes() {
       />
 
       {/* A tela declara com honestidade a limitação atual: não existe rota de
-          escrita para orientações, e fingir um editor que não salva seria
-          enganar quem usa a tela. */}
+          editor, e fingir um que não salva seria enganar quem usa a tela.
+
+          A versão anterior deste aviso dizia que a API não tinha endpoint de
+          escrita para orientações. Ela tem. A limitação é de interface, não de
+          servidor, e a diferença importa: comentário que explica uma ausência com
+          uma causa errada é o que faz ninguém ir conferir. */}
       <div className="mb-6">
         <Aviso tom="informacao" titulo="Edição ainda não disponível">
-          A origem de dados atual não tem endpoint de escrita para orientações. Esta tela é
-          somente leitura até a Onda F expor a rota de edição.
+          Esta tela é somente leitura: o editor ainda não foi construído. A rota de escrita
+          existe na API — o que falta é a interface, e fingir um editor que não salva seria
+          enganar quem usa.
         </Aviso>
       </div>
 

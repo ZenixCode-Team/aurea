@@ -186,10 +186,9 @@ export const ROTULO_DO_SINTOMA: Record<string, string> = {
 
 export const ROTULO_DO_EVENTO: Record<TipoDeEvento, string> = {
   QUIMIOTERAPIA: 'Sessão de quimioterapia',
-  CONSULTA: 'Consulta',
-  EXAME: 'Exame',
-  RETORNO: 'Retorno',
-  OUTRO: 'Compromisso',
+  CONSULTA_MEDICA: 'Consulta médica',
+  CONSULTA_NUTRICAO: 'Consulta com a nutrição',
+  CONSULTA_PSICOLOGIA: 'Consulta com a psicologia',
 };
 
 /** As dez do enum `CategoriaDaBiblioteca` no banco. Sem chave faltando, sem chave a mais. */

@@ -13,7 +13,6 @@
  * aqui, não espalhada em trinta arquivos.
  */
 
-import { z } from 'zod';
 import { ARVORE_DE_TRIAGEM } from '@aurea/contratos';
 import { chamar } from './api';
 import {
@@ -180,9 +179,10 @@ export async function buscarVerbete(id: string): Promise<Verbete> {
   return comoVerbete(await chamar<VerbeteDaApi>(`/paciente/biblioteca/${id}`));
 }
 
+/** `assunto` é o nome da coluna e o que a rota devolve — ver `Notificacao`. */
 interface NotificacaoDaApi {
   readonly id: string;
-  readonly titulo: string;
+  readonly assunto: string;
   readonly corpo: string;
   readonly criadaEm: string;
   readonly lidaEm: string | null;
@@ -498,7 +498,12 @@ interface RespostaCruaDaApi {
 interface ClassificacaoCruaDaApi {
   readonly resultado: Classificacao | null;
   readonly situacao: 'CLASSIFICADA' | 'NAO_CLASSIFICADA';
-  readonly motivo: string | null;
+  /* 🔴 Chamava-se `motivo` aqui e `motivoDeNaoClassificar` na API, então chegava
+     sempre `undefined`: a explicação de POR QUE o algoritmo não classificou uma
+     sessão nunca aparecia para o plantão. É renderização condicional, então em
+     vez de quebrar a tela ela simplesmente não mostrava — o tipo de defeito que
+     ninguém reporta porque parece ausência de dado. */
+  readonly motivoDeNaoClassificar: string | null;
   readonly explicacao: unknown;
   readonly calculadaEm: string;
   readonly conjunto: { readonly versao: string; readonly validadoClinicamente: boolean };
@@ -640,7 +645,9 @@ export async function buscarHistoricoNoPainel(
       diaDoCiclo: sessao.diaDoCiclo ?? null,
       classificacao: vigente?.resultado ?? null,
       naoClassificadaPorque:
-        vigente && vigente.situacao === 'NAO_CLASSIFICADA' ? vigente.motivo : null,
+        vigente && vigente.situacao === 'NAO_CLASSIFICADA'
+          ? vigente.motivoDeNaoClassificar
+          : null,
       versaoDoConjunto: vigente?.conjunto.versao ?? 'não informado',
       /* Ausência de classificação não é "validado": na dúvida, a interface avisa. */
       validadoClinicamente: vigente?.conjunto.validadoClinicamente ?? false,

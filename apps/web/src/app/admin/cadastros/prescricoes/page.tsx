@@ -227,8 +227,7 @@ export default function PaginaDePrescricoes() {
           <Aviso tom="informacao" titulo="Prescrição adicionada apenas à lista local">
             <div className="flex items-center justify-between gap-4">
               <span>
-                Nada foi gravado no servidor; a API não tem endpoint de escrita para prescrição
-                ainda. Isso é a Onda F.
+                Nada foi gravado no servidor. A rota existe (`POST /admin/pacientes/:id/prescricoes`), o que falta é a ligação desta tela — está no quadro.
               </span>
               <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
                 Entendi

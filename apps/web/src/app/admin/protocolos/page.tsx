@@ -25,15 +25,13 @@ import {
   LinhaDaTabela,
   Tabela,
 } from '@/componentes/sistema/primitivos';
-import { ErroDaFonte, buscarProtocolos } from '@/sistema/fonte';
+import { ErroDaFonte, buscarProtocolos, criarProtocolo } from '@/sistema/fonte';
 import type { Protocolo } from '@/sistema/tipos';
 
 type Carregamento =
   | { situacao: 'CARREGANDO' }
   | { situacao: 'ERRO'; mensagem: string }
   | { situacao: 'PRONTO' };
-
-let proximoId = 1;
 
 export default function PaginaDeProtocolos() {
   const [estado, setEstado] = useState<Carregamento>({ situacao: 'CARREGANDO' });
@@ -43,7 +41,7 @@ export default function PaginaDeProtocolos() {
   const [nome, setNome] = useState('');
   const [descricao, setDescricao] = useState('');
   const [erroDoFormulario, setErroDoFormulario] = useState<string | null>(null);
-  const [avisoDeGravacao, setAvisoDeGravacao] = useState(false);
+  const [gravando, setGravando] = useState(false);
 
   useEffect(() => {
     buscarProtocolos()
@@ -67,22 +65,36 @@ export default function PaginaDeProtocolos() {
     setModalAberto(true);
   }
 
-  function salvar() {
+  /*
+   * A tela avisava honestamente que "nada foi gravado no servidor" — e explicava
+   * com uma razão falsa: `POST /admin/protocolos` existe e `criarProtocolo` já
+   * estava em `fonte.ts`. Faltava importar.
+   *
+   * A lista vem do servidor depois de gravar, então o que aparece é o que ficou
+   * salvo, com o id de verdade — e não um `local-3` que some no refresh.
+   */
+  async function salvar() {
     if (!nome.trim()) {
       setErroDoFormulario('Informe o nome do protocolo.');
       return;
     }
-    setProtocolos((atual) => [
-      ...atual,
-      {
-        id: `local-${proximoId++}`,
-        nome: nome.trim(),
-        descricao: descricao.trim() || null,
-        ativo: true,
-      },
-    ]);
-    setModalAberto(false);
-    setAvisoDeGravacao(true);
+    if (gravando) return;
+
+    setGravando(true);
+    setErroDoFormulario(null);
+    try {
+      await criarProtocolo(nome.trim(), descricao.trim() || null);
+      setProtocolos(await buscarProtocolos());
+      setModalAberto(false);
+    } catch (causa: unknown) {
+      setErroDoFormulario(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível gravar o protocolo. Tente de novo em instantes.',
+      );
+    } finally {
+      setGravando(false);
+    }
   }
 
   return (
@@ -98,21 +110,6 @@ export default function PaginaDeProtocolos() {
         }
       />
 
-      {avisoDeGravacao && (
-        <div className="mb-6">
-          <Aviso tom="informacao" titulo="Protocolo adicionado apenas à lista local">
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                Nada foi gravado no servidor; a API não tem endpoint de escrita para protocolo
-                ainda. Isso é a Onda F.
-              </span>
-              <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
-                Entendi
-              </Botao>
-            </div>
-          </Aviso>
-        </div>
-      )}
 
       {estado.situacao === 'CARREGANDO' && <Carregando linhas={5} />}
 
@@ -196,7 +193,7 @@ export default function PaginaDeProtocolos() {
             <Botao variante="secundario" onClick={() => setModalAberto(false)}>
               Cancelar
             </Botao>
-            <Botao variante="principal" onClick={salvar}>
+            <Botao variante="principal" onClick={() => void salvar()} disabled={gravando}>
               Salvar
             </Botao>
           </>

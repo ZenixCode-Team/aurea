@@ -53,7 +53,8 @@ describe('fila de contatos do painel', () => {
   });
 
   it('recusa a resposta sem `solicitadaEm` — o campo cuja ausência derrubou a tela', () => {
-    const { solicitadaEm: _, ...semData } = RESPOSTA_DA_FILA.itens[0];
+    const semData = { ...RESPOSTA_DA_FILA.itens[0] } as Record<string, unknown>;
+    delete semData.solicitadaEm;
     const resultado = paginaDe(solicitacaoDaFila).safeParse({
       ...RESPOSTA_DA_FILA,
       itens: [{ ...semData, criadaEm: '2026-09-25T20:22:13.818Z' }],

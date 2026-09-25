@@ -114,7 +114,7 @@ function CartaoDeNotificacao({
               naoLida ? 'font-semibold' : 'font-normal',
             )}
           >
-            {notificacao.titulo}
+            {notificacao.assunto}
           </p>
           <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--color-texto-fraco)]">
             {formatarDiaRelativo(notificacao.criadaEm)}, {formatarHora(notificacao.criadaEm)}

@@ -24,15 +24,13 @@ import {
   LinhaDaTabela,
   Tabela,
 } from '@/componentes/sistema/primitivos';
-import { ErroDaFonte, buscarMedicamentos } from '@/sistema/fonte';
+import { ErroDaFonte, buscarMedicamentos, criarMedicamento } from '@/sistema/fonte';
 import type { Medicamento } from '@/sistema/tipos';
 
 type Carregamento =
   | { situacao: 'CARREGANDO' }
   | { situacao: 'ERRO'; mensagem: string }
   | { situacao: 'PRONTO' };
-
-let proximoId = 1;
 
 export default function PaginaDeMedicamentos() {
   const [estado, setEstado] = useState<Carregamento>({ situacao: 'CARREGANDO' });
@@ -42,7 +40,7 @@ export default function PaginaDeMedicamentos() {
   const [nome, setNome] = useState('');
   const [principioAtivo, setPrincipioAtivo] = useState('');
   const [erroDoFormulario, setErroDoFormulario] = useState<string | null>(null);
-  const [avisoDeGravacao, setAvisoDeGravacao] = useState(false);
+  const [gravando, setGravando] = useState(false);
 
   useEffect(() => {
     buscarMedicamentos()
@@ -75,21 +73,31 @@ export default function PaginaDeMedicamentos() {
      Medicamento). Guardar num tipo de contrato da API só no front repetiria a
      divergência front/banco que já mordeu a biblioteca. Campo que não tem destino
      mente para quem preenche; então sai. Voltar exige migration, e isso é Onda F. */
-  function salvar() {
+  /* Mesmo caso dos protocolos: a razão do aviso ("a API não tem endpoint") era
+     falsa — `POST /admin/medicamentos` existe e `criarMedicamento` já estava em
+     `fonte.ts`. A lista volta do servidor depois de gravar. */
+  async function salvar() {
     if (!nome.trim()) {
       setErroDoFormulario('Informe o nome do medicamento.');
       return;
     }
-    setMedicamentos((atual) => [
-      ...atual,
-      {
-        id: `local-${proximoId++}`,
-        nome: nome.trim(),
-        principioAtivo: principioAtivo.trim() || null,
-      },
-    ]);
-    setModalAberto(false);
-    setAvisoDeGravacao(true);
+    if (gravando) return;
+
+    setGravando(true);
+    setErroDoFormulario(null);
+    try {
+      await criarMedicamento(nome.trim(), principioAtivo.trim() || null);
+      setMedicamentos(await buscarMedicamentos());
+      setModalAberto(false);
+    } catch (causa: unknown) {
+      setErroDoFormulario(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível gravar o medicamento. Tente de novo em instantes.',
+      );
+    } finally {
+      setGravando(false);
+    }
   }
 
   return (
@@ -104,22 +112,6 @@ export default function PaginaDeMedicamentos() {
           </Botao>
         }
       />
-
-      {avisoDeGravacao && (
-        <div className="mb-6">
-          <Aviso tom="informacao" titulo="Medicamento adicionado apenas à lista local">
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                Nada foi gravado no servidor; a API não tem endpoint de escrita para medicamento
-                ainda. Isso é a Onda F.
-              </span>
-              <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
-                Entendi
-              </Botao>
-            </div>
-          </Aviso>
-        </div>
-      )}
 
       {estado.situacao === 'CARREGANDO' && <Carregando linhas={5} />}
 
@@ -199,7 +191,7 @@ export default function PaginaDeMedicamentos() {
             <Botao variante="secundario" onClick={() => setModalAberto(false)}>
               Cancelar
             </Botao>
-            <Botao variante="principal" onClick={salvar}>
+            <Botao variante="principal" onClick={() => void salvar()} disabled={gravando}>
               Salvar
             </Botao>
           </>

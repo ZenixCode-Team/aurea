@@ -69,11 +69,13 @@ export default function PaginaDeCadastros() {
 
       <div className="mb-6">
         <Aviso tom="atencao" titulo="Nenhuma destas telas grava no servidor">
-          A API ainda não tem endpoint de escrita para paciente, profissional, tratamento, ciclo
-          ou prescrição; isso é escopo da Onda F. As cinco telas abaixo funcionam com estado
-          local: o que você cadastrar fica só nesta aba, some ao recarregar a página, e nunca
-          chega ao banco. É melhor uma tela honesta sobre isso do que um formulário que finge
-          salvar.
+          As cinco telas abaixo funcionam com estado local: o que você cadastrar fica só nesta
+          aba, some ao recarregar a página, e nunca chega ao banco. É melhor uma tela honesta
+          sobre isso do que um formulário que finge salvar.
+          {' '}
+          O aviso anterior dizia que a API não tinha endpoint de escrita para estes cadastros —
+          e tinha. As rotas existem; o que falta é a ligação de cada tela, que está no quadro.
+          Protocolos e Medicamentos já foram ligados e gravam de verdade.
         </Aviso>
       </div>
 

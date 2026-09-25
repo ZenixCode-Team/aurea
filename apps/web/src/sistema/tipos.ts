@@ -159,12 +159,23 @@ export interface PerfilDoPaciente {
    Agenda, biblioteca, notificações
    ========================================================================== */
 
+/**
+ * Os quatro do enum `TipoDeEvento` no banco. Sem chave faltando, sem chave a mais.
+ *
+ * 🔴 Aqui havia `CONSULTA | EXAME | RETORNO | OUTRO`, que não existem na API —
+ * ela manda `CONSULTA_MEDICA | CONSULTA_NUTRICAO | CONSULTA_PSICOLOGIA`. Só
+ * `QUIMIOTERAPIA` coincidia, então `ROTULO_DO_EVENTO[tipo]` devolvia `undefined`
+ * e o nome do compromisso saía EM BRANCO em três telas: a de hoje, a agenda do
+ * paciente e a lista do painel. A pessoa via a data e o local de uma consulta
+ * sem saber de que consulta se tratava.
+ *
+ * O ambiente de demonstração só tinha quimioterapia, então nunca apareceu.
+ */
 export type TipoDeEvento =
   | 'QUIMIOTERAPIA'
-  | 'CONSULTA'
-  | 'EXAME'
-  | 'RETORNO'
-  | 'OUTRO';
+  | 'CONSULTA_MEDICA'
+  | 'CONSULTA_NUTRICAO'
+  | 'CONSULTA_PSICOLOGIA';
 
 export interface ItemDaAgenda {
   readonly id: string;
@@ -214,7 +225,11 @@ export interface Verbete extends VerbeteResumido {
 
 export interface Notificacao {
   readonly id: string;
-  readonly titulo: string;
+  /* `assunto` é o nome da coluna e o que a rota manda. Declarar `titulo` aqui
+     fazia o aviso nascer sem cabeçalho na tela — hoje nenhum fluxo manda
+     notificação para o paciente, então o defeito estava dormente esperando a
+     primeira. */
+  readonly assunto: string;
   readonly corpo: string;
   readonly criadaEm: string;
   readonly lidaEm: string | null;

@@ -135,7 +135,7 @@ export const AGENDA_SINTETICA: readonly ItemDaAgenda[] = [
   },
   {
     id: 'ag-2',
-    tipo: 'CONSULTA',
+    tipo: 'CONSULTA_MEDICA',
     aconteceEm: em('2026-08-10', '14:30'),
     local: 'Ambulatório, consultório 4',
     observacoes: null,
@@ -143,10 +143,12 @@ export const AGENDA_SINTETICA: readonly ItemDaAgenda[] = [
   },
   {
     id: 'ag-3',
-    tipo: 'EXAME',
+    /* Era 'EXAME', que não existe no enum do banco. O ambiente sintético
+       precisa falar a mesma língua da API, senão ele deixa de ser ensaio. */
+    tipo: 'CONSULTA_NUTRICAO',
     aconteceEm: em('2026-08-05', '10:00'),
-    local: 'Laboratório central',
-    observacoes: 'Hemograma. Jejum de 4 horas.',
+    local: 'Ambulatório, sala 2',
+    observacoes: 'Orientação alimentar para o ciclo.',
     profissional: null,
   },
 ];
@@ -193,21 +195,21 @@ export const BIBLIOTECA_SINTETICA: readonly Verbete[] = [
 export const NOTIFICACOES_SINTETICAS: readonly Notificacao[] = [
   {
     id: 'n-1',
-    titulo: 'Seu check-in de hoje está aberto',
+    assunto: 'Seu check-in de hoje está aberto',
     corpo: 'Leva cerca de dois minutos. Você pode parar no meio e voltar depois.',
     criadaEm: em(HOJE, '08:00'),
     lidaEm: null,
   },
   {
     id: 'n-2',
-    titulo: 'A enfermagem respondeu seu contato',
+    assunto: 'A enfermagem respondeu seu contato',
     corpo: 'A equipe registrou seu pedido de ontem e vai ligar hoje pela manhã.',
     criadaEm: em('2026-07-29', '14:20'),
     lidaEm: em('2026-07-29', '15:02'),
   },
   {
     id: 'n-3',
-    titulo: 'Sua próxima sessão está marcada',
+    assunto: 'Sua próxima sessão está marcada',
     corpo: 'Dia 17 de agosto, às 9h, no centro de infusão.',
     criadaEm: em('2026-07-28', '10:00'),
     lidaEm: em('2026-07-28', '10:31'),

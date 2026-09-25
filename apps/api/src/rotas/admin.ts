@@ -277,11 +277,21 @@ export async function rotasDeAdmin(app: FastifyInstance) {
 
   app.post('/admin/protocolos', comCadastro, async (requisicao, resposta) => {
     const usuario = usuarioDa(requisicao);
+    /* `nullish` e não `optional`: o cliente manda `descricao: null` quando o
+       campo fica em branco, e `optional` sozinho rejeitava o null. Como aqui é
+       `parse` e não `safeParse`, a rejeição subia como ZodError e o tratador
+       devolvia 500 — cadastro de protocolo sem descrição respondia "Erro
+       interno" em vez de gravar. */
     const dados = z
-      .object({ nome: z.string().min(2).max(120), descricao: z.string().max(4000).optional() })
+      .object({
+        nome: z.string().min(2).max(120),
+        descricao: z.string().max(4000).nullish(),
+      })
       .parse(requisicao.body);
 
-    const criado = await prisma.protocolo.create({ data: dados });
+    const criado = await prisma.protocolo.create({
+      data: { nome: dados.nome, descricao: dados.descricao ?? null },
+    });
     await registrarAcesso(requisicao, { acao: 'CRIACAO_DE_CADASTRO', usuarioId: usuario.id });
     return resposta.status(201).send(criado);
   });
@@ -292,11 +302,17 @@ export async function rotasDeAdmin(app: FastifyInstance) {
 
   app.post('/admin/medicamentos', comCadastro, async (requisicao, resposta) => {
     const usuario = usuarioDa(requisicao);
+    /* Mesmo caso do protocolo: `principioAtivo: null` derrubava a rota com 500. */
     const dados = z
-      .object({ nome: z.string().min(2).max(160), principioAtivo: z.string().max(160).optional() })
+      .object({
+        nome: z.string().min(2).max(160),
+        principioAtivo: z.string().max(160).nullish(),
+      })
       .parse(requisicao.body);
 
-    const criado = await prisma.medicamento.create({ data: dados });
+    const criado = await prisma.medicamento.create({
+      data: { nome: dados.nome, principioAtivo: dados.principioAtivo ?? null },
+    });
     await registrarAcesso(requisicao, { acao: 'CRIACAO_DE_CADASTRO', usuarioId: usuario.id });
     return resposta.status(201).send(criado);
   });

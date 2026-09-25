@@ -283,8 +283,7 @@ export default function PaginaDeEquipe() {
           <Aviso tom="informacao" titulo="Profissional adicionado apenas à lista local">
             <div className="flex items-center justify-between gap-4">
               <span>
-                Nada foi gravado no servidor; a API não tem endpoint de escrita para profissional
-                ainda. Isso é a Onda F.
+                Nada foi gravado no servidor. A rota existe (`POST /admin/usuarios/profissional`), o que falta é a ligação desta tela — está no quadro.
               </span>
               <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
                 Entendi
