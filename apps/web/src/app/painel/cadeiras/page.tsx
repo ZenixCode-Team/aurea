@@ -122,7 +122,7 @@ export default function PaginaDeGiroDeCadeiras() {
 
       <LinhaDeIndicadores forma="separado">
         <CartaoDeIndicador
-              destaque
+          destaque
           rotulo="Taxa de ocupação"
           valor={`${giro.taxaDeOcupacao}%`}
           apoio={`${giro.total - giro.disponiveis} de ${giro.total} cadeiras`}

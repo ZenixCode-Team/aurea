@@ -147,7 +147,11 @@ export default function PaginaDeSolicitacoesDeContato() {
         <>
           <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
-              destaque rotulo="Abertas" valor={contar('ABERTA')} apoio="aguardando atendimento" />
+              destaque
+              rotulo="Abertas"
+              valor={contar('ABERTA')}
+              apoio="aguardando atendimento"
+            />
             <CartaoDeIndicador rotulo="Em atendimento" valor={contar('EM_ATENDIMENTO')} />
             <CartaoDeIndicador rotulo="Atendidas" valor={contar('ATENDIDA')} />
             <CartaoDeIndicador rotulo="Total" valor={fila.length} apoio="na fila hoje" />

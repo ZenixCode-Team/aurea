@@ -312,11 +312,38 @@ export default function PaginaDeEquipe() {
 
       {estado === 'pronto' && profissionais.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Profissionais cadastrados" valor={profissionais.length} tom="neutro" />
+          {/*
+            Um número de capacidade e dois de lacuna.
+
+            Quem administra a equipe não precisa da contagem repetida — precisa saber
+            quem não consegue trabalhar: o acesso sem permissão nenhuma entra no
+            sistema e não encontra nada, e o profissional sem registro do conselho não
+            pode assinar conduta. Os dois passam despercebidos na tabela, porque
+            ausência não tem selo.
+          */}
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Profissionais cadastrados"
+              valor={profissionais.length}
+              tom="neutro"
+            />
             <CartaoDeIndicador
               rotulo="Atendem plantão"
               valor={profissionais.filter((p) => p.permissoes.includes('ATENDER_PLANTAO')).length}
+              apoio="recebem a fila do dia"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem permissão nenhuma"
+              valor={profissionais.filter((p) => p.permissoes.length === 0).length}
+              apoio="entram e não encontram nada"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem registro do conselho"
+              valor={profissionais.filter((p) => p.registroDoConselho.trim().length === 0).length}
+              apoio="não podem assinar conduta"
               tom="neutro"
             />
           </LinhaDeIndicadores>

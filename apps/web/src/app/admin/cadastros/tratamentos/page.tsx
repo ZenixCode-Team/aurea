@@ -241,11 +241,38 @@ export default function PaginaDeTratamentos() {
 
       {estado === 'pronto' && tratamentos.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Tratamentos cadastrados" valor={tratamentos.length} tom="neutro" />
+          {/*
+            O total e as três populações que o compõem — o recorte da referência de
+            dashboard, e aqui ele é literal: cada estado pede uma ação diferente. Em
+            andamento é quem o plantão acompanha hoje; concluído sai da fila sem
+            sumir do histórico; interrompido é o único que pede alguém perguntando
+            por quê.
+
+            Somam o total de propósito. A contagem que interessa não é "quantos
+            existem", é como eles se dividem.
+          */}
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Tratamentos cadastrados"
+              valor={tratamentos.length}
+              tom="neutro"
+            />
             <CartaoDeIndicador
               rotulo="Em andamento"
               valor={tratamentos.filter((t) => t.estado === 'EM_ANDAMENTO').length}
+              apoio="acompanhados pelo plantão"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Concluídos"
+              valor={tratamentos.filter((t) => t.estado === 'CONCLUIDO').length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Interrompidos"
+              valor={tratamentos.filter((t) => t.estado === 'INTERROMPIDO').length}
+              apoio="encerrados antes do previsto"
               tom="neutro"
             />
           </LinhaDeIndicadores>

@@ -364,11 +364,40 @@ export default function PaginaDePacientes() {
 
       {estado === 'pronto' && pacientes.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Pacientes cadastrados" valor={pacientes.length} tom="neutro" />
+          {/*
+            A fileira diz o que FALTA no cadastro, não o que ele repete.
+
+            "Com protocolo: 2" ao lado de "Cadastrados: 3" é o mesmo fato dito duas
+            vezes — quem lê subtrai de cabeça para chegar no que interessa, que é o
+            paciente que ainda não pode ser tratado. Os três números ao lado do total
+            são lacunas, e cada uma tem consequência declarada no apoio.
+
+            Com o cadastro completo, os três são zero e o zero recua: a fileira vira
+            uma checagem silenciosa em vez de três contagens decorativas.
+          */}
+          <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
-              rotulo="Com protocolo atribuído"
-              valor={pacientes.filter((paciente) => paciente.protocolo !== null).length}
+              destaque
+              rotulo="Pacientes cadastrados"
+              valor={pacientes.length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem protocolo"
+              valor={pacientes.filter((paciente) => paciente.protocolo === null).length}
+              apoio="não entram em tratamento"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem contato de emergência"
+              valor={pacientes.filter((paciente) => paciente.contatoDeEmergencia === null).length}
+              apoio="urgência sem para quem ligar"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem hábito basal"
+              valor={pacientes.filter((paciente) => paciente.habitoIntestinalBasal === null).length}
+              apoio="diarreia sem referência para comparar"
               tom="neutro"
             />
           </LinhaDeIndicadores>

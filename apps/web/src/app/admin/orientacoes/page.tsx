@@ -13,6 +13,7 @@
  * restante do painel.
  */
 
+import { SINTOMAS } from '@aurea/contratos';
 import { useEffect, useState } from 'react';
 import { Bloco, CabecalhoDePainel, CartaoDeIndicador, LinhaDeIndicadores } from '@/componentes/sistema/painel';
 import { Aviso, Carregando, EstadoVazio, SeloDeRisco } from '@/componentes/sistema/primitivos';
@@ -93,9 +94,31 @@ export default function PaginaDeOrientacoes() {
 
       {estado.situacao === 'PRONTO' && grupos.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Orientações" valor={estado.orientacoes.length} tom="neutro" />
-            <CartaoDeIndicador rotulo="Sintomas cobertos" valor={sintomasCobertos} tom="neutro" />
+          {/*
+            "Sintomas cobertos: 4" não diz quantos ficaram de fora — quem lê precisa
+            saber de cor que o MVP tem cinco. O sintoma DESCOBERTO é o que tem
+            consequência: o paciente responde o check-in, é classificado, e a tela de
+            resultado termina sem nada para ele fazer.
+          */}
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Orientações"
+              valor={estado.orientacoes.length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sintomas cobertos"
+              valor={sintomasCobertos}
+              apoio={`de ${SINTOMAS.length} do protocolo`}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sintomas sem orientação"
+              valor={SINTOMAS.length - sintomasCobertos}
+              apoio="check-in termina sem conduta"
+              tom="neutro"
+            />
             <CartaoDeIndicador
               rotulo="Gerais"
               valor={grupos.find((g) => g.chave === GERAL)?.orientacoes.length ?? 0}

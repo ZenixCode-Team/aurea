@@ -136,12 +136,32 @@ export default function PaginaDeProtocolos() {
 
       {estado.situacao === 'PRONTO' && protocolos.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Protocolos cadastrados" valor={protocolos.length} tom="neutro" />
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Protocolos cadastrados"
+              valor={protocolos.length}
+              tom="neutro"
+            />
             <CartaoDeIndicador
               rotulo="Ativos"
               valor={protocolos.filter((protocolo) => protocolo.ativo).length}
               apoio="disponíveis para uso em tratamentos"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Inativos"
+              valor={protocolos.filter((protocolo) => !protocolo.ativo).length}
+              apoio="não aparecem ao abrir tratamento"
+              tom="neutro"
+            />
+            {/* Protocolo sem descrição é escolhido pelo nome numa lista suspensa, e
+                nome de esquema quimioterápico é sigla. Quem monta o tratamento não
+                tem como conferir se é o certo. */}
+            <CartaoDeIndicador
+              rotulo="Sem descrição"
+              valor={protocolos.filter((protocolo) => !protocolo.descricao).length}
+              apoio="escolhidos só pela sigla"
               tom="neutro"
             />
           </LinhaDeIndicadores>

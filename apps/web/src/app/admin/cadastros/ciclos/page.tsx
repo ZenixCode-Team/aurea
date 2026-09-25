@@ -135,6 +135,32 @@ export default function PaginaDeCiclos() {
     carregar();
   }, []);
 
+  /*
+   * Previsão preenchida não é previsão válida.
+   *
+   * Ordenar tudo e pegar a primeira devolveria uma sessão de três meses atrás como
+   * "próxima" — a tela estaria projetando o passado. E a contagem de campos nulos
+   * sozinha mente por omissão: com as duas previsões da semente vencidas, "sem
+   * previsão: 0" ao lado de "próxima sessão: nenhuma" fazia a fileira se
+   * contradizer em dois cartões vizinhos.
+   *
+   * Por isso são três estados e não dois: preenchida e à frente, preenchida e
+   * vencida (alguém precisa registrar a sessão que aconteceu, ou remarcar), e
+   * ausente.
+   */
+  const agenda = useMemo(() => {
+    const agora = Date.now();
+    const previstas = ciclos
+      .map((ciclo) => ciclo.previsaoDaProximaSessao)
+      .filter((data): data is string => data !== null);
+    const futuras = previstas.filter((data) => new Date(data).getTime() >= agora).sort();
+    return {
+      proxima: futuras[0] ?? null,
+      vencidas: previstas.length - futuras.length,
+      semPrevisao: ciclos.length - previstas.length,
+    };
+  }, [ciclos]);
+
   function carregar() {
     setEstado('carregando');
     setMensagemDeErro(null);
@@ -280,11 +306,40 @@ export default function PaginaDeCiclos() {
 
       {estado === 'pronto' && ciclos.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Ciclos cadastrados" valor={ciclos.length} tom="neutro" />
+          {/*
+            "Com previsão" virou "SEM previsão": a previsão preenchida não pede nada de
+            ninguém, e a que falta é uma sessão que não está em agenda nenhuma. O
+            terceiro número diz de quantas pessoas estamos falando — dez ciclos de um
+            paciente só e dez ciclos de dez pacientes são serviços diferentes, e a
+            contagem de ciclos sozinha não distingue os dois.
+          */}
+          <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
-              rotulo="Com previsão registrada"
-              valor={ciclos.filter((c) => c.previsaoDaProximaSessao !== null).length}
+              destaque
+              rotulo="Ciclos cadastrados"
+              valor={ciclos.length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Previsões vencidas"
+              valor={agenda.vencidas}
+              apoio="a data passou sem sessão registrada"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem previsão da próxima"
+              valor={agenda.semPrevisao}
+              apoio="próxima sessão fora da agenda"
+              tom="neutro"
+            />
+            {/* A data, não a contagem: a tela existe para projetar a próxima sessão, e
+                nenhum dos outros três números diz QUANDO ela é. Formato texto porque
+                data no corpo de número quebra em duas linhas. */}
+            <CartaoDeIndicador
+              rotulo="Próxima sessão"
+              valor={agenda.proxima === null ? 'nenhuma à frente' : formatarData(agenda.proxima)}
+              apoio={agenda.proxima === null ? 'nada marcado daqui para frente' : 'a mais próxima em agenda'}
+              formato="texto"
               tom="neutro"
             />
           </LinhaDeIndicadores>

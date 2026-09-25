@@ -261,11 +261,34 @@ export default function PaginaDePrescricoes() {
 
       {estado === 'pronto' && prescricoes.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Prescrições cadastradas" valor={prescricoes.length} tom="neutro" />
+          {/*
+            Os dois últimos números são de COBERTURA, não de contagem: a mesma lista de
+            prescrições pode ser um paciente com oito medicamentos ou oito pacientes
+            com um, e o total não separa os dois casos. É a diferença entre um serviço
+            pequeno e um paciente polimedicado, que é exatamente quem dá interação.
+          */}
+          <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
-              rotulo="Ativas (sem fim definido)"
+              destaque
+              rotulo="Prescrições cadastradas"
+              valor={prescricoes.length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Ativas"
               valor={prescricoes.filter((p) => p.periodoFim === null).length}
+              apoio="sem data de fim registrada"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Pacientes distintos"
+              valor={new Set(prescricoes.map((p) => p.pacienteNome)).size}
+              apoio="com pelo menos uma prescrição"
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Medicamentos distintos"
+              valor={new Set(prescricoes.map((p) => p.medicamentoNome)).size}
               tom="neutro"
             />
           </LinhaDeIndicadores>

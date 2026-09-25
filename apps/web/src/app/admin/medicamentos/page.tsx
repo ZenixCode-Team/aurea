@@ -143,11 +143,29 @@ export default function PaginaDeMedicamentos() {
 
       {estado.situacao === 'PRONTO' && medicamentos.length > 0 && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Medicamentos cadastrados" valor={medicamentos.length} tom="neutro" />
+          {/*
+            O cadastro tem três campos e dois fatos: quantos existem e quantos estão
+            completos. O terceiro número é o complemento do segundo, e aqui isso é
+            proposital — o que exige trabalho é a FALTA, e obrigar quem lê a subtrair
+            "com princípio ativo" do total é pedir uma conta para chegar no número que
+            interessa.
+          */}
+          <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
-              rotulo="Com princípio ativo informado"
+              destaque
+              rotulo="Medicamentos cadastrados"
+              valor={medicamentos.length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Com princípio ativo"
               valor={medicamentos.filter((medicamento) => medicamento.principioAtivo).length}
+              tom="neutro"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem princípio ativo"
+              valor={medicamentos.filter((medicamento) => !medicamento.principioAtivo).length}
+              apoio="não dá para conferir interação"
               tom="neutro"
             />
           </LinhaDeIndicadores>

@@ -156,7 +156,11 @@ export default function PaginaDeAcessos() {
         <>
           <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
-              destaque rotulo="Registros" valor={estado.registros.length} tom="neutro" />
+              destaque
+              rotulo="Registros"
+              valor={estado.registros.length}
+              tom="neutro"
+            />
             <CartaoDeIndicador rotulo="Usuários distintos" valor={usuariosDistintos} tom="neutro" />
             <CartaoDeIndicador rotulo="Tipos de ação" valor={acoesPresentes.length} tom="neutro" />
             {/* Data no valor, hora no apoio. A frase inteira em 18px passa de 160px e

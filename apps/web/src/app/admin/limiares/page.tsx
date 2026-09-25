@@ -128,7 +128,16 @@ export default function PaginaDeLimiares() {
 
       {estado.situacao === 'PRONTO' && estado.conjuntos.length > 0 && resumo && (
         <>
+          {/* O destaque abre a fileira em todas as telas do sistema. Ele estava em
+              quarto aqui, e a leitura da esquerda para a direita chegava no número
+              que importa depois de passar por três de inventário. */}
           <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Aguardam validação clínica"
+              valor={resumo.aguardandoValidacao}
+              tom="neutro"
+            />
             <CartaoDeIndicador
               rotulo="Conjuntos cadastrados"
               valor={estado.conjuntos.length}
@@ -144,12 +153,6 @@ export default function PaginaDeLimiares() {
             <CartaoDeIndicador
               rotulo="Regras no publicado"
               valor={resumo.publicado ? resumo.publicado.quantidadeDeRegras : 0}
-              tom="neutro"
-            />
-            <CartaoDeIndicador
-              destaque
-              rotulo="Aguardam validação clínica"
-              valor={resumo.aguardandoValidacao}
               tom="neutro"
             />
           </LinhaDeIndicadores>

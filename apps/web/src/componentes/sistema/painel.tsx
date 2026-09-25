@@ -138,14 +138,20 @@ export function LinhaDeIndicadores({
    */
   colunas?: 'painel' | 'tres';
   /**
-   * `malha` — uma moldura só, dividida por filetes. Serve a números que são
-   * FACES DO MESMO RECORTE: as seis faixas da escala no plantão são seis
-   * leituras da mesma fila, e cartão isolado as leria como seis assuntos.
+   * `separado` — um cartão por número, com respiro entre eles, um deles em
+   * destaque. É a fileira da referência de dashboard e o formato PADRÃO de toda
+   * tela que abre com números: plantão, indicadores e cadastros.
    *
-   * `separado` — um cartão por número, com respiro entre eles. Serve a números
-   * INDEPENDENTES, que é o caso das telas de indicadores: sessões na janela,
-   * sintomas acima do limiar e protocolos com registro não são recortes um do
-   * outro.
+   * Ser recorte um do outro não desqualifica: em `/admin/cadastros/tratamentos`
+   * os três estados somam o total de propósito, porque a pergunta da tela não é
+   * "quantos existem", é como eles se dividem — e a referência faz exatamente
+   * isso (total, encerrados, em curso, pendentes).
+   *
+   * `malha` — uma moldura só, dividida por filetes. Ficou para os números que a
+   * pessoa lê como UMA FAIXA CONTÍNUA e não como cartões: as seis faixas da
+   * escala, e o resumo do que está sendo montado numa tela de formulário
+   * (`/admin/limiares/novo`, a comparação de versões), onde a fileira é apoio e
+   * não a manchete. Cartão isolado ali promoveria a contagem a assunto.
    */
   forma?: 'malha' | 'separado';
 }) {
