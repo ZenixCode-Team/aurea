@@ -93,6 +93,19 @@ export default function PaginaHoje() {
 
   const { perfil, proximoCompromisso, resultadoDeHoje } = estado;
 
+  /* Dias até (positivo) ou desde (negativo) a sessão prevista.
+
+     Sai das duas datas guardadas, sem consultar "hoje" em lugar nenhum — é o
+     que mantém a conta imune ao bug de fuso que já custou uma correção neste
+     projeto, e é a mesma disciplina que o comentário da malha abaixo descreve. */
+  const totalDoCiclo =
+    perfil.ciclo?.previsaoDaProximaSessao && perfil.ciclo.sessaoRealizadaEm
+      ? diasEntre(perfil.ciclo.sessaoRealizadaEm, perfil.ciclo.previsaoDaProximaSessao)
+      : null;
+  const diasRestantes =
+    totalDoCiclo !== null && perfil.ciclo ? totalDoCiclo - perfil.ciclo.diaDoCiclo : 0;
+  const previsaoVencida = diasRestantes < 0;
+
   return (
     <div className="flex flex-col gap-4">
       {/* Só a data. O nome já está no cabeçalho, e saudação personalizada em app de
@@ -106,7 +119,7 @@ export default function PaginaHoje() {
         <Cartao className="flex flex-col gap-5 p-6">
           <div>
             <Rotulo>Check-in de hoje</Rotulo>
-            <p className="mt-2 text-[1.375rem] font-medium leading-snug text-[var(--color-texto)]">
+            <p className="mt-2 text-[length:var(--texto-titulo)] font-medium leading-snug text-[var(--color-texto)]">
               Recebemos sua resposta de hoje.
             </p>
             <p className="mt-1 text-base text-[var(--color-texto-suave)]">
@@ -127,7 +140,7 @@ export default function PaginaHoje() {
                 <p className="text-base font-medium text-[var(--color-texto)]">
                   {orientacao.titulo}
                 </p>
-                <p className="text-[1.0625rem] leading-relaxed text-[var(--color-texto-suave)]">
+                <p className="text-[length:var(--texto-leitura)] leading-relaxed text-[var(--color-texto-suave)]">
                   {orientacao.texto}
                 </p>
               </div>
@@ -140,7 +153,7 @@ export default function PaginaHoje() {
         <Cartao className="flex flex-col gap-5 p-6 shadow-[var(--sombra-elevada)]">
           <div>
             <Rotulo>Check-in de hoje</Rotulo>
-            <p className="mt-2 text-[1.625rem] font-medium leading-tight tracking-[-0.01em] text-[var(--color-texto)]">
+            <p className="mt-2 text-[length:var(--texto-pergunta)] font-medium leading-tight tracking-[-0.01em] text-[var(--color-texto)]">
               Como você está hoje?
             </p>
             <p className="mt-2 text-base leading-relaxed text-[var(--color-texto-suave)]">
@@ -170,26 +183,40 @@ export default function PaginaHoje() {
             <CartaoDeIndicador
               rotulo="Dia"
               valor={perfil.ciclo.diaDoCiclo}
+              /* "Dia 60 de 21" é leitura impossível, e era o que aparecia com a
+                 previsão vencida. Passado o prazo, o total deixa de ser
+                 denominador e o rótulo volta a dizer a verdade simples: são
+                 dias desde a última sessão. */
               apoio={
-                perfil.ciclo.previsaoDaProximaSessao
+                perfil.ciclo.previsaoDaProximaSessao && !previsaoVencida
                   ? `de ${diasEntre(perfil.ciclo.sessaoRealizadaEm, perfil.ciclo.previsaoDaProximaSessao)}`
                   : 'desde a última sessão'
               }
             />
+            {/* A previsão pode já ter passado, e passar é comum: sessão adiada,
+                sessão feita e ainda não registrada, paciente que faltou.
+
+                O `Math.max(…, 0)` de antes não estava errado por descuido — ele
+                impedia número negativo. Mas grampear em zero faz a tela AFIRMAR
+                uma coisa falsa: no ambiente de demonstração ela mostrava "Dia 60
+                de 21" ao lado de "Faltam 0 dias", com a barra cheia e a data
+                prevista quarenta dias no passado. Zero ali lê como "é hoje".
+
+                Quando a previsão venceu, a célula troca de pergunta: em vez de
+                quanto falta, quanto passou. É a informação que a pessoa
+                realmente tem, e é a que faz ela ligar para o serviço. */}
             <CartaoDeIndicador
-              rotulo="Faltam"
+              rotulo={previsaoVencida ? 'Passou' : 'Faltam'}
               valor={
-                perfil.ciclo.previsaoDaProximaSessao
-                  ? Math.max(
-                      diasEntre(
-                        perfil.ciclo.sessaoRealizadaEm,
-                        perfil.ciclo.previsaoDaProximaSessao,
-                      ) - perfil.ciclo.diaDoCiclo,
-                      0,
-                    )
-                  : 'sem data'
+                perfil.ciclo.previsaoDaProximaSessao ? Math.abs(diasRestantes) : 'sem data'
               }
-              apoio={perfil.ciclo.previsaoDaProximaSessao ? 'dias' : 'sem previsão'}
+              apoio={
+                perfil.ciclo.previsaoDaProximaSessao
+                  ? previsaoVencida
+                    ? 'dias da previsão'
+                    : 'dias'
+                  : 'sem previsão'
+              }
             />
           </LinhaDeIndicadores>
 
@@ -201,7 +228,11 @@ export default function PaginaHoje() {
                   perfil.ciclo.sessaoRealizadaEm,
                   perfil.ciclo.previsaoDaProximaSessao,
                 )}
-                rotulo="Até a próxima sessão prevista"
+                rotulo={
+                  previsaoVencida
+                    ? 'A sessão estava prevista para'
+                    : 'Até a próxima sessão prevista'
+                }
                 descricao={formatarDataPorExtenso(perfil.ciclo.previsaoDaProximaSessao)}
               />
             </Cartao>
@@ -227,11 +258,29 @@ export default function PaginaHoje() {
         )}
       </Cartao>
 
+      {/* O tracejado saiu.
+
+          Borda tracejada é a convenção de "solte um arquivo aqui" e de espaço
+          reservado de protótipo — nas duas leituras ela diz que a área está
+          inacabada. Isto é um caminho de verdade para falar com a enfermagem, e
+          num app usado por quem pode estar passando mal é o atalho que mais
+          importa depois do check-in.
+
+          Continua discreto de propósito (superfície rebaixada, sem preenchimento
+          sólido): não deve competir com o check-in logo acima. Mas discreto não
+          é o mesmo que inacabado. A seta some da leitura de quem usa leitor de
+          tela (`aria-hidden`) e o alvo mantém os 56px de altura do DC-001. */}
       <Link
         href="/app/contato"
-        className="rounded-[var(--radius-amplo)] border border-dashed border-[var(--color-borda-forte)] px-5 py-4 text-center text-base text-[var(--color-texto-suave)] transition-colors hover:bg-[var(--color-superficie-baixa)] hover:text-[var(--color-texto)]"
+        className="group flex min-h-14 items-center justify-between gap-3 rounded-[var(--radius-amplo)] bg-[var(--color-superficie-baixa)] px-5 py-4 text-base text-[var(--color-texto-suave)] shadow-[inset_0_0_0_1px_rgba(20,32,26,0.07)] transition-[background-color,box-shadow,color] duration-[var(--tempo-toque)] ease-[var(--ease-interface)] hover:bg-[var(--color-superficie-alta)] hover:text-[var(--color-texto)] hover:shadow-[var(--elevacao-apoiado)]"
       >
         Falar com a enfermagem
+        <span
+          aria-hidden
+          className="text-[var(--color-texto-fraco)] transition-transform duration-[var(--tempo-interface)] ease-[var(--ease-interface)] group-hover:translate-x-0.5"
+        >
+          →
+        </span>
       </Link>
     </div>
   );

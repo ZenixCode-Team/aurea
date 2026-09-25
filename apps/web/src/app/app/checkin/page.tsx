@@ -18,7 +18,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BarraDeProgresso } from '@/componentes/sistema/painel';
 import {
   Aviso,
   Botao,
@@ -31,6 +30,7 @@ import {
   Rotulo,
   juntar,
 } from '@/componentes/sistema/primitivos';
+import { ROTULO_DO_ESFORCO, ROTULO_DO_LOCAL_DE_DOR } from '@aurea/contratos';
 import { buscarArvoreDeTriagem, enviarCheckin } from '@/sistema/fonte';
 import type {
   CampoDaTriagem,
@@ -188,14 +188,44 @@ export default function PaginaDeCheckin() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <BarraDeProgresso
-        atual={indice + 1}
-        total={passos.length}
-        descricao={`Pergunta ${indice + 1} de ${passos.length}`}
-      />
+    /* O questionário ancora POR BAIXO, e isto é decisão de alcance, não de
+       composição.
+     
+       Medido antes: o conteúdo terminava a 330px do topo numa janela de 844px.
+       Os dois alvos de toque ficavam no terço SUPERIOR da tela — a região mais
+       longe do polegar de quem segura o telefone com uma mão só, que é como
+       alguém fraco segura o telefone. Sobravam 500px de creme vazio embaixo,
+       exatamente onde a mão está.
+     
+       `mt-auto` no bloco da pergunta empurra ele e tudo o que vem depois para a
+       base do contêiner. O efeito é que o texto CRESCE PARA CIMA quando a
+       pergunta é longa ou tem ajuda, e os alvos de toque ficam parados.
+     
+       Parados é o ponto. Centralizar o bloco também tiraria o vazio, mas faria a
+       tela inteira pular a cada pergunta, porque cada tipo de campo tem altura
+       diferente — e o DC-001 é explícito: quem está enjoado responde num
+       ambiente parado. Âncora embaixo dá as duas coisas: alcance e imobilidade
+       onde o dedo encosta.
+     
+       `16rem` desconta o cabeçalho e a barra inferior do app; `min-h` e não `h`
+       para que pergunta comprida faça a página rolar em vez de espremer. */
+    <div className="flex min-h-[calc(100svh-16rem)] flex-col gap-6">
+      {/* Pontos, não "Pergunta 1 de 5".
+          O DC-001 decide isso por extenso, e o motivo é contraintuitivo o
+          bastante para valer a repetição aqui: número explícito de passos
+          DESANIMA quem está mal. Saber que ainda faltam quatro perguntas é
+          motivo para fechar o app no dia em que responder mais importa — e o dia
+          em que a pessoa está pior é exatamente o dia com mais perguntas, porque
+          cada "sim" abre o ramo de detalhe.
+
+          O ponto diz onde você está sem dizer quanto falta. A tela tinha as duas
+          coisas que o documento proíbe: o contador numerado E a barra, que é o
+          mesmo número em forma de régua. */}
+      <PassosEmPontos atual={indice} total={passos.length} />
 
       <Rotulo>{passoAtual.rotuloDoRamo}</Rotulo>
+
+      <div className="mt-auto" />
 
       <PassoDoQuestionario
         key={passoAtual.campo.campo}
@@ -209,6 +239,64 @@ export default function PaginaDeCheckin() {
       </Botao>
     </div>
   );
+}
+
+/**
+ * O progresso do questionário, em pontos.
+ *
+ * O ponto da vez é uma barra curta, e não um ponto maior: crescer o ponto muda
+ * a área e chama atenção como se algo tivesse acontecido ali. Alongar move a
+ * leitura na direção da leitura, que é o que "você está aqui" precisa dizer.
+ *
+ * `aria-hidden` no desenho e a contagem no texto para leitor de tela: a pessoa
+ * que navega por áudio PRECISA do número — para ela o argumento de desânimo não
+ * se aplica do mesmo jeito, e navegar às cegas sem saber o tamanho do formulário
+ * é pior. É a mesma informação, servida de dois jeitos.
+ */
+function PassosEmPontos({ atual, total }: { atual: number; total: number }) {
+  return (
+    <div>
+      <span className="sr-only" role="status" aria-live="polite">
+        Pergunta {atual + 1} de {total}
+      </span>
+      <div aria-hidden className="flex items-center gap-1.5">
+        {Array.from({ length: total }, (_, i) => (
+          <span
+            key={i}
+            className={juntar(
+              'h-1.5 rounded-[var(--radius-pilula)] transition-all duration-[var(--tempo-interface)] ease-[var(--ease-interface)]',
+              i === atual
+                ? 'w-6 bg-[var(--color-texto)]'
+                : i < atual
+                  ? 'w-1.5 bg-[var(--color-texto)]/35'
+                  : 'w-1.5 bg-[var(--color-texto)]/15',
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Como uma opção do questionário é ESCRITA para o paciente.
+ *
+ * Os dois mapas vivem em `@aurea/contratos`, ao lado das listas que eles
+ * traduzem — identificador e jeito de dizê-lo são a mesma decisão, e separá-los
+ * é como o próximo valor entra na lista sem rótulo e vaza cru para a tela.
+ *
+ * Uma função e não um mapa só: os campos de opção do questionário vêm de listas
+ * diferentes (local de dor, esforço com falta de ar), e a tela não sabe de qual.
+ * Procurar nos dois é mais honesto que obrigar o contrato a fundir listas que
+ * não têm nada a ver uma com a outra.
+ */
+function rotuloDaOpcao(opcao: string): string {
+  const mapas: Record<string, string>[] = [ROTULO_DO_LOCAL_DE_DOR, ROTULO_DO_ESFORCO];
+  for (const mapa of mapas) {
+    const rotulo = mapa[opcao];
+    if (rotulo) return rotulo;
+  }
+  return opcao;
 }
 
 /* ==========================================================================
@@ -237,10 +325,18 @@ function PassoDoQuestionario({
 
   if (campo.tipo === 'OPCAO') {
     return (
-      <fieldset className="flex flex-col gap-3">
-        <legend className="text-lg leading-snug text-[var(--color-texto)]">{campo.pergunta}</legend>
-        {campo.ajuda && <p className="text-sm text-[var(--color-texto-suave)]">{campo.ajuda}</p>}
-        <div className="flex flex-col gap-2">
+      <fieldset className="flex flex-col gap-4">
+        {/* `mb-2` pelo mesmo motivo do `EscolhaSimNao`: `<legend>` não participa
+            do layout flex do fieldset, então o `gap` não vale para ele. */}
+        <legend className="mb-2 text-[length:var(--texto-pergunta)] font-medium leading-[1.25] tracking-[-0.01em] text-[var(--color-texto)]">
+          {campo.pergunta}
+        </legend>
+        {campo.ajuda && (
+          <p className="text-[length:var(--texto-leitura)] leading-relaxed text-[var(--color-texto-suave)]">
+            {campo.ajuda}
+          </p>
+        )}
+        <div className="flex flex-col gap-3">
           {(campo.opcoes ?? []).map((opcao) => (
             <button
               key={opcao}
@@ -248,14 +344,26 @@ function PassoDoQuestionario({
               aria-pressed={valorAtual === opcao}
               onClick={() => aoResponder(opcao)}
               className={juntar(
-                'rounded-[var(--radius-sistema)] border px-5 py-4 text-left text-base font-medium',
-                'transition-colors duration-150',
+                'flex min-h-14 w-full items-center rounded-[var(--radius-sistema)] border px-5 py-4 text-left',
+                'text-[length:var(--texto-opcao)] font-medium',
+                'transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
                 valorAtual === opcao
                   ? 'border-[var(--color-superficie-invertida)] bg-[var(--color-superficie-invertida)] text-[var(--color-texto-invertido)]'
                   : 'border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)] text-[var(--color-texto)] hover:bg-[var(--color-superficie-baixa)]',
               )}
             >
-              {opcao}
+              {/* 🔴 Era `{opcao}` — o identificador cru do contrato.
+
+                  A tela mostrava `BOCA_OU_GARGANTA` e `OSSOS_OU_ARTICULACOES`
+                  como opções de toque para quem está com dor. Nome de campo na
+                  cara do paciente é a lei inviolável 1 quebrada ao pé da letra.
+
+                  `rotuloDaOpcao` resolve pelos mapas que moram junto dos enums,
+                  em `@aurea/contratos`. O `??` no fim é rede, não desleixo: se
+                  alguém acrescentar um valor à lista sem rótulo, a tela mostra o
+                  identificador em vez de quebrar — e fica feio o bastante para
+                  ser pego na primeira passada. */}
+              {rotuloDaOpcao(opcao)}
             </button>
           ))}
         </div>
@@ -353,7 +461,7 @@ function ResultadoDoCheckin({ resultado }: { resultado: RetornoDoCheckin }) {
       <Cartao className="flex flex-col gap-5 p-6">
         <div>
           <Rotulo>Check-in concluído</Rotulo>
-          <p className="mt-2 text-[1.375rem] font-medium leading-snug text-[var(--color-texto)]">
+          <p className="mt-2 text-[length:var(--texto-titulo)] font-medium leading-snug text-[var(--color-texto)]">
             Obrigada por responder hoje.
           </p>
         </div>
@@ -371,7 +479,7 @@ function ResultadoDoCheckin({ resultado }: { resultado: RetornoDoCheckin }) {
               <p className="text-base font-medium text-[var(--color-texto)]">
                 {orientacao.titulo}
               </p>
-              <p className="text-[1.0625rem] leading-relaxed text-[var(--color-texto-suave)]">
+              <p className="text-[length:var(--texto-leitura)] leading-relaxed text-[var(--color-texto-suave)]">
                 {orientacao.texto}
               </p>
             </div>
