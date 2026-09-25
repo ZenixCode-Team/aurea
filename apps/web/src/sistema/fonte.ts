@@ -938,12 +938,16 @@ export async function publicarConjunto(id: string): Promise<void> {
   await chamar<unknown>(`/admin/limiares/${id}/publicar`, { metodo: 'POST' });
 }
 
-export async function validarConjunto(id: string, observacao: string): Promise<void> {
+/**
+ * A rota assina a validação com quem está logado e a data — e NÃO recebe
+ * observação: `POST /admin/limiares/:id/validar` lê só o `:id`. O parâmetro
+ * `observacao` que existia aqui era enviado no corpo e descartado pelo servidor,
+ * que é a mesma mentira que este arquivo acabou de tirar de duas outras telas.
+ * Quando houver coluna para a justificativa, ele volta com destino.
+ */
+export async function validarConjunto(id: string): Promise<void> {
   if (!usandoApi) return;
-  await chamar<unknown>(`/admin/limiares/${id}/validar`, {
-    metodo: 'POST',
-    corpo: { observacao },
-  });
+  await chamar<unknown>(`/admin/limiares/${id}/validar`, { metodo: 'POST' });
 }
 
 export async function buscarProtocolos(): Promise<readonly Protocolo[]> {

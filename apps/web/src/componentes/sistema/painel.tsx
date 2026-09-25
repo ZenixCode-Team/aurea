@@ -1084,22 +1084,21 @@ export function BarraDoTopo({
  */
 function BuscaDoTopo({ destino, rotulo }: { destino: string; rotulo: string }) {
   const router = useRouter();
-  const DESTINO = destino;
 
   useEffect(() => {
     function aoTeclar(evento: KeyboardEvent) {
       if (evento.key !== 'k' && evento.key !== 'K') return;
       if (!evento.metaKey && !evento.ctrlKey) return;
       evento.preventDefault();
-      router.push(DESTINO);
+      router.push(destino);
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [router]);
+  }, [router, destino]);
 
   return (
     <Link
-      href={DESTINO}
+      href={destino}
       /* `ml-auto` aqui e não no bloco de ações: a busca é o primeiro elemento
          da direita, e empurrar a partir dela mantém os dois grupos juntos. */
       className={juntar(

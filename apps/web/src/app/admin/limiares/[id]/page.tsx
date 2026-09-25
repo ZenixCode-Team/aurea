@@ -34,7 +34,13 @@ import {
   Tabela,
   juntar,
 } from '@/componentes/sistema/primitivos';
-import { ErroDaFonte, buscarConjuntos, buscarRegrasDoConjunto } from '@/sistema/fonte';
+import {
+  ErroDaFonte,
+  buscarConjuntos,
+  buscarRegrasDoConjunto,
+  publicarConjunto,
+  validarConjunto,
+} from '@/sistema/fonte';
 import {
   ROTULO_DO_OPERADOR,
   ROTULO_DO_SINTOMA,
@@ -125,10 +131,20 @@ export default function PaginaDeDetalheDoConjunto() {
   const [modalDeValidacaoAberto, setModalDeValidacaoAberto] = useState(false);
   const [acabouDePublicar, setAcabouDePublicar] = useState(false);
   const [acabouDeValidar, setAcabouDeValidar] = useState(false);
+  const [gravando, setGravando] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
+
+  /* O contador é o gatilho de releitura: publicar e validar incrementam, e o
+     efeito refaz a busca. É o mesmo desenho das outras telas do painel (guarda de
+     `cancelado`, estado gravado no `then`) — extrair isso para uma função chamada
+     de dentro do efeito acusa setState síncrono no lint, com razão. */
+  const [recarga, setRecarga] = useState(0);
 
   useEffect(() => {
+    let cancelado = false;
     Promise.all([buscarConjuntos(), buscarRegrasDoConjunto(id)])
       .then(([conjuntos, regras]) => {
+        if (cancelado) return;
         const conjunto = conjuntos.find((c) => c.id === id);
         if (!conjunto) {
           setEstado({ situacao: 'ERRO', mensagem: 'Conjunto não encontrado.' });
@@ -137,11 +153,15 @@ export default function PaginaDeDetalheDoConjunto() {
         setEstado({ situacao: 'PRONTO', conjunto, regras });
       })
       .catch((erro: unknown) => {
+        if (cancelado) return;
         const mensagem =
           erro instanceof ErroDaFonte ? erro.message : 'Não foi possível carregar o conjunto.';
         setEstado({ situacao: 'ERRO', mensagem });
       });
-  }, [id]);
+    return () => {
+      cancelado = true;
+    };
+  }, [id, recarga]);
 
   const grupos = useMemo(
     () => (estado.situacao === 'PRONTO' ? agruparPorSintoma(estado.regras) : []),
@@ -153,26 +173,58 @@ export default function PaginaDeDetalheDoConjunto() {
     [grupos, sintomaSelecionado],
   );
 
-  function confirmarPublicacao() {
-    if (estado.situacao !== 'PRONTO') return;
-    setEstado({
-      situacao: 'PRONTO',
-      conjunto: { ...estado.conjunto, estado: 'PUBLICADO', publicadoEm: new Date().toISOString() },
-      regras: estado.regras,
-    });
-    setModalDePublicacaoAberto(false);
-    setAcabouDePublicar(true);
+  /*
+   * 🔴 AS DUAS SÓ FAZIAM `setState`.
+   *
+   * A tela dizia "este conjunto passou a classificar pacientes reais a partir de
+   * agora" e nada saía do navegador: o conjunto antigo continuava classificando
+   * todo mundo. `publicarConjunto` e `validarConjunto` já existiam em `fonte.ts`
+   * e as rotas respondiam — faltava a tela chamar.
+   *
+   * O estado vem do servidor depois da gravação, nunca de um objeto montado aqui.
+   * Publicar é a operação mais perigosa do sistema, e uma tela que desenha o
+   * resultado que ESPERA obter é uma tela que mente quando o servidor recusa —
+   * e o servidor recusa de verdade: conjunto já validado devolve 409, e quem não
+   * tem ficha de profissional não assina validação.
+   */
+  async function confirmarPublicacao() {
+    if (estado.situacao !== 'PRONTO' || gravando) return;
+    setGravando(true);
+    setFalha(null);
+    try {
+      await publicarConjunto(id);
+      setRecarga((n) => n + 1);
+      setModalDePublicacaoAberto(false);
+      setAcabouDePublicar(true);
+    } catch (causa: unknown) {
+      setFalha(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível publicar o conjunto. Nada foi alterado.',
+      );
+    } finally {
+      setGravando(false);
+    }
   }
 
-  function confirmarValidacao() {
-    if (estado.situacao !== 'PRONTO') return;
-    setEstado({
-      situacao: 'PRONTO',
-      conjunto: { ...estado.conjunto, validadoClinicamente: true },
-      regras: estado.regras,
-    });
-    setModalDeValidacaoAberto(false);
-    setAcabouDeValidar(true);
+  async function confirmarValidacao() {
+    if (estado.situacao !== 'PRONTO' || gravando) return;
+    setGravando(true);
+    setFalha(null);
+    try {
+      await validarConjunto(id);
+      setRecarga((n) => n + 1);
+      setModalDeValidacaoAberto(false);
+      setAcabouDeValidar(true);
+    } catch (causa: unknown) {
+      setFalha(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível registrar a validação. Nada foi alterado.',
+      );
+    } finally {
+      setGravando(false);
+    }
   }
 
   return (
@@ -409,8 +461,8 @@ export default function PaginaDeDetalheDoConjunto() {
                 <Botao variante="secundario" onClick={() => setModalDePublicacaoAberto(false)}>
                   Cancelar
                 </Botao>
-                <Botao variante="principal" onClick={confirmarPublicacao}>
-                  Publicar conjunto
+                <Botao variante="principal" onClick={confirmarPublicacao} disabled={gravando}>
+                  {gravando ? 'Publicando…' : 'Publicar conjunto'}
                 </Botao>
               </>
             }
@@ -419,6 +471,16 @@ export default function PaginaDeDetalheDoConjunto() {
                 aqui pode nunca ter rolado até ele. A ação é irreversível na prática
                 (regra do cabeçalho do arquivo), então o aviso repete DENTRO do modal,
                 no exato ponto da decisão. */}
+            {/* A recusa do servidor aparece no lugar da decisão. Fechar o modal
+                escondendo o erro faria a pessoa voltar para a página achando que
+                publicou. */}
+            {falha && (
+              <div className="mb-3">
+                <Aviso tom="grave" titulo="Nada foi alterado">
+                  {falha}
+                </Aviso>
+              </div>
+            )}
             {estado.conjunto.validadoClinicamente === false && (
               <div className="mb-3">
                 <Aviso tom="grave" titulo="Conjunto ainda não validado clinicamente">
@@ -446,12 +508,19 @@ export default function PaginaDeDetalheDoConjunto() {
                 <Botao variante="secundario" onClick={() => setModalDeValidacaoAberto(false)}>
                   Cancelar
                 </Botao>
-                <Botao variante="principal" onClick={confirmarValidacao}>
-                  Confirmar validação
+                <Botao variante="principal" onClick={confirmarValidacao} disabled={gravando}>
+                  {gravando ? 'Registrando…' : 'Confirmar validação'}
                 </Botao>
               </>
             }
           >
+            {falha && (
+              <div className="mb-3">
+                <Aviso tom="grave" titulo="Nada foi alterado">
+                  {falha}
+                </Aviso>
+              </div>
+            )}
             <p className="text-sm text-[var(--color-texto)]">
               Esta marca declara que uma pessoa com responsabilidade clínica revisou e assinou
               os cortes deste conjunto. Enquanto ausente, todo resultado gerado por ele carrega
