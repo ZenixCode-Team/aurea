@@ -114,8 +114,9 @@ export default function PaginaDeNavegacao() {
       {dados && (
         <>
           {/* Mural operacional — bloco 11. O estado do dia antes de qualquer análise. */}
-          <LinhaDeIndicadores>
+          <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
+              destaque
               rotulo="Pacientes internados"
               valor={dados.mural.pacientesInternados}
               apoio="agora"

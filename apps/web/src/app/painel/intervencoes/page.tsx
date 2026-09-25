@@ -136,8 +136,9 @@ export default function PaginaDeAcompanhamentoDeIntervencoes() {
 
       {dados && (
         <>
-          <LinhaDeIndicadores>
-            <CartaoDeIndicador rotulo="Em aberto" valor={dados.resumo.abertas} />
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque rotulo="Em aberto" valor={dados.resumo.abertas} />
             <CartaoDeIndicador
               rotulo="Encaminhados ao PA"
               valor={linhas.filter((i) => i.situacao === 'ENCAMINHADO_AO_PA').length}

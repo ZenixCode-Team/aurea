@@ -21,7 +21,7 @@
  * avisa em vez de exibir 33% com cara de estatística.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bloco,
   CabecalhoDePainel,
@@ -81,6 +81,33 @@ export default function PaginaDeIndicadoresDeToxicidade() {
     };
   }, []);
 
+  /* O total de ocorrências e a variação contra o período anterior.
+
+     A variação SÓ existe quando `janelaAnterior.comparavel` é verdadeiro — o
+     motor marca isso como falso quando o período anterior tem amostra pequena
+     ou quando quem chamou não soube contá-lo. Sem essa trava, um serviço
+     recém-implantado mostraria "+2300%" com cara de descoberta.
+
+     O denominador é `ocorrencias` do período anterior, não sessões: os dois
+     lados precisam medir a mesma coisa, e comparar ocorrências com sessões daria
+     um número que não significa nada. */
+  const ocorrenciasNaJanela = useMemo(
+    () => (dados ? dados.taxas.reduce((total, t) => total + t.ocorrencias, 0) : 0),
+    [dados],
+  );
+
+  const variacaoDeOcorrencias = useMemo(() => {
+    if (!dados?.janelaAnterior.comparavel) return null;
+    const antes = dados.janelaAnterior.ocorrencias;
+    if (antes === 0) return null;
+
+    const percentual = Math.round(((ocorrenciasNaJanela - antes) / antes) * 100);
+    return {
+      percentual,
+      rotulo: `contra ${antes} no período anterior`,
+    };
+  }, [dados, ocorrenciasNaJanela]);
+
   return (
     <>
       <CabecalhoDePainel
@@ -99,19 +126,31 @@ export default function PaginaDeIndicadoresDeToxicidade() {
 
       {dados && (
         <>
-          <LinhaDeIndicadores>
+          {/* Cartões separados, o primeiro com acento — o formato da referência
+              de dashboard que o João trouxe.
+
+              A malha de filetes continua existindo e continua certa no plantão,
+              onde os seis números são seis leituras da MESMA fila. Aqui não é o
+              caso: sessões na janela, sintomas acima do limiar e protocolos com
+              registro são três assuntos independentes, e a moldura única os
+              fazia parecer um recorte só. */}
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Sintomas acima do limiar"
+              valor={ocorrenciasNaJanela}
+              variacao={variacaoDeOcorrencias}
+              apoio={`últimos ${dados.diasConsiderados} dias`}
+            />
             <CartaoDeIndicador
               rotulo="Sessões na janela"
               valor={dados.totalDeSessoes}
               apoio={`últimos ${dados.diasConsiderados} dias`}
             />
             <CartaoDeIndicador
-              rotulo="Sintomas acima do limiar"
-              valor={dados.taxas.reduce((total, t) => total + t.ocorrencias, 0)}
-            />
-            <CartaoDeIndicador
               rotulo="Protocolos com registro"
               valor={dados.porProtocolo.length}
+              apoio={dados.porProtocolo.length === 1 ? 'protocolo' : 'protocolos'}
             />
           </LinhaDeIndicadores>
 
@@ -134,39 +173,101 @@ export default function PaginaDeIndicadoresDeToxicidade() {
                   descricao="Ninguém passou do critério na janela. Vale conferir se os check-ins estão sendo respondidos."
                 />
               ) : (
-                <ul className="flex flex-col gap-3.5">
-                  {dados.taxas.map((taxa, indice) => (
-                    <li key={taxa.sintoma}>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-sm text-[var(--color-texto)]">
-                          {ROTULO_DO_SINTOMA[taxa.sintoma] ?? taxa.sintoma}
-                        </span>
-                        <span className="font-mono text-sm tabular-nums text-[var(--color-texto)]">
-                          {taxa.percentual}%
-                          {/* O denominador ao lado do percentual, sempre: "40%" sozinho
-                              é número que mente por omissão. */}
-                          <span className="ml-1.5 text-xs text-[var(--color-texto-fraco)]">
+                <div>
+                  <ul className="flex flex-col gap-4">
+                    {dados.taxas.map((taxa, indice) => (
+                      <li key={taxa.sintoma}>
+                        {/* Colunas de largura fixa, não `justify-between`.
+
+                            Com `justify-between` o percentual e o denominador
+                            empurravam um ao outro conforme a largura do número:
+                            `23%` e `5%` não têm a mesma medida, então "9 de 40"
+                            e "2 de 40" começavam em pontos diferentes e a coluna
+                            da direita ficava serrilhada. Numa peça cuja função é
+                            comparar quatro valores, desalinhar os valores é
+                            desfazer a comparação.
+
+                            `w-14`/`w-16` com `tabular-nums` dá coluna reta até
+                            100% e "999 de 999". */}
+                        <div className="flex items-baseline gap-3">
+                          <span className="min-w-0 flex-1 truncate text-[length:var(--texto-corpo)] text-[var(--color-texto)]">
+                            {ROTULO_DO_SINTOMA[taxa.sintoma] ?? taxa.sintoma}
+                          </span>
+                          <span className="w-14 shrink-0 text-right font-mono text-[length:var(--texto-corpo)] font-medium tabular-nums text-[var(--color-texto)]">
+                            {taxa.percentual}%
+                          </span>
+                          {/* O denominador ao lado do percentual, sempre: "40%"
+                              sozinho é número que mente por omissão. */}
+                          <span className="w-16 shrink-0 text-right font-mono text-[length:var(--texto-mini)] tabular-nums text-[var(--color-texto-fraco)]">
                             {taxa.ocorrencias} de {taxa.totalDeSessoes}
                           </span>
-                        </span>
-                      </div>
-                      <div
-                        className="mt-1.5 h-2 w-full overflow-hidden rounded-[var(--radius-pilula)] bg-[var(--color-superficie-baixa)]"
-                        role="img"
-                        aria-label={`${ROTULO_DO_SINTOMA[taxa.sintoma] ?? taxa.sintoma}: ${taxa.percentual}%`}
-                      >
+                        </div>
+
                         <div
-                          className="h-full rounded-[var(--radius-pilula)]"
-                          style={{
-                            width: `${Math.min(taxa.percentual, 100)}%`,
-                            backgroundColor:
-                              CORES_DE_DADO[indice % CORES_DE_DADO.length],
-                          }}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                          className="relative mt-2 h-2.5 w-full overflow-hidden rounded-[var(--radius-pilula)] bg-[var(--color-superficie-baixa)] shadow-[inset_0_1px_2px_rgba(20,32,26,0.06)]"
+                          role="img"
+                          aria-label={`${ROTULO_DO_SINTOMA[taxa.sintoma] ?? taxa.sintoma}: ${taxa.percentual}% de ${taxa.totalDeSessoes} sessões`}
+                        >
+                          {/* Marcas de 25, 50 e 75.
+
+                              A escala é 0–100% e tem que continuar sendo: o
+                              comprimento da barra significa "fatia das sessões",
+                              e reescalar pelo maior valor faria 23% parecer
+                              quase tudo. O efeito colateral honesto é que, num
+                              serviço saudável, três quartos do trilho ficam
+                              vazios — e vazio sem referência lê como peça
+                              inacabada, não como número baixo.
+
+                              As marcas resolvem sem mentir: o espaço deixa de
+                              ser ausência e passa a ser distância até um valor
+                              que a pessoa consegue nomear. */}
+                          <span aria-hidden className="absolute inset-0 flex">
+                            {[25, 50, 75].map((marca) => (
+                              <span
+                                key={marca}
+                                className="absolute top-0 bottom-0 w-px bg-[var(--color-borda)]"
+                                style={{ left: `${marca}%` }}
+                              />
+                            ))}
+                          </span>
+                          <div
+                            className="relative h-full rounded-[var(--radius-pilula)] transition-[width] duration-[var(--tempo-transicao)] ease-[var(--ease-interface)]"
+                            style={{
+                              width: `${Math.min(taxa.percentual, 100)}%`,
+                              backgroundColor: CORES_DE_DADO[indice % CORES_DE_DADO.length],
+                            }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* A régua, uma vez só embaixo de todas as barras. Repetida por
+                      barra viraria muro de números; aqui ela nomeia as marcas que
+                      atravessam a pilha inteira. */}
+                  <div
+                    aria-hidden
+                    className="relative mt-3 h-4 border-t border-[var(--color-borda)] pt-1"
+                  >
+                    {[0, 25, 50, 75, 100].map((marca) => (
+                      <span
+                        key={marca}
+                        className="absolute top-1 font-mono text-[length:var(--texto-nano)] tabular-nums text-[var(--color-texto-fraco)]"
+                        style={{
+                          left: `${marca}%`,
+                          transform:
+                            marca === 0
+                              ? 'none'
+                              : marca === 100
+                                ? 'translateX(-100%)'
+                                : 'translateX(-50%)',
+                        }}
+                      >
+                        {marca}%
+                      </span>
+                    ))}
+                  </div>
+                </div>
               )}
             </Bloco>
 
@@ -180,6 +281,11 @@ export default function PaginaDeIndicadoresDeToxicidade() {
                   descricao="Nenhuma ocorrência na janela veio de paciente com tratamento ativo."
                 />
               ) : (
+                /* Fragmento porque a tabela ganhou uma irmã: a nota do
+                   asterisco. Dois elementos adjacentes num ramo de ternário
+                   precisam de um pai, e um `<div>` aqui acrescentaria uma caixa
+                   ao layout só para satisfazer a sintaxe. */
+                <>
                 <Tabela rotulo="Sintoma mais frequente por protocolo" larguraMinima="26rem">
                   <CabecalhoDaTabela
                     colunas={[
@@ -208,19 +314,52 @@ export default function PaginaDeIndicadoresDeToxicidade() {
                           </span>
                         </Celula>
                         <Celula>
+                          {/* Marca, e não a frase repetida linha a linha.
+
+                              "amostra pequena" escrito por extenso em cada linha
+                              ocupava mais espaço que o número que qualificava,
+                              quebrava a célula em duas alturas e — porque todas
+                              as quatro linhas são amostra pequena neste serviço —
+                              virava uma coluna de texto idêntico. Aviso que
+                              aparece em toda linha deixa de ser aviso.
+
+                              O asterisco marca a linha e a nota embaixo da tabela
+                              explica uma vez. `title` e texto para leitor de tela
+                              mantêm a informação inteira para quem não vê a nota
+                              ou não vê a tela. */}
                           <span className="font-mono tabular-nums text-[var(--color-texto)]">
                             {linha.totalDeSessoes}
                           </span>
                           {!linha.amostraSuficiente && (
-                            <span className="ml-1.5 text-xs text-[var(--color-texto-fraco)]">
-                              amostra pequena
-                            </span>
+                            <>
+                              <span
+                                aria-hidden
+                                title="Amostra pequena: poucas sessões para ler como tendência."
+                                className="ml-1 align-super text-[length:var(--texto-mini)] text-[var(--color-texto-fraco)]"
+                              >
+                                *
+                              </span>
+                              <span className="sr-only"> — amostra pequena</span>
+                            </>
                           )}
                         </Celula>
                       </LinhaDaTabela>
                     ))}
                   </tbody>
                 </Tabela>
+
+                {/* A nota só existe quando há linha marcada. Legenda de algo que
+                    não está na tela é ruído que ensina a ignorar legenda. */}
+                {dados.porProtocolo.some((linha) => !linha.amostraSuficiente) && (
+                  <p className="mt-4 text-[length:var(--texto-mini)] leading-relaxed text-[var(--color-texto-fraco)]">
+                    <span aria-hidden className="align-super">
+                      *
+                    </span>{' '}
+                    Amostra pequena: poucas sessões no período para ler como tendência. O
+                    número está certo; o que ele sugere ainda não se sustenta.
+                  </p>
+                )}
+                </>
               )}
             </Bloco>
           </div>

@@ -56,7 +56,7 @@ function SeloDoEstado({ estado }: { estado: EstadoDoConjunto }) {
     <span
       className={juntar(
         'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5',
-        'font-mono text-[0.6875rem] font-medium uppercase tracking-[0.1em]',
+        'font-mono text-[length:var(--texto-micro)] font-medium uppercase tracking-[0.1em]',
         ESTILO_DO_ESTADO[estado],
       )}
     >
@@ -128,7 +128,7 @@ export default function PaginaDeLimiares() {
 
       {estado.situacao === 'PRONTO' && estado.conjuntos.length > 0 && resumo && (
         <>
-          <LinhaDeIndicadores>
+          <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
               rotulo="Conjuntos cadastrados"
               valor={estado.conjuntos.length}
@@ -147,6 +147,7 @@ export default function PaginaDeLimiares() {
               tom="neutro"
             />
             <CartaoDeIndicador
+              destaque
               rotulo="Aguardam validação clínica"
               valor={resumo.aguardandoValidacao}
               tom="neutro"

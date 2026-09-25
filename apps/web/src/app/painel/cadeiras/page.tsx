@@ -120,8 +120,9 @@ export default function PaginaDeGiroDeCadeiras() {
         }
       />
 
-      <LinhaDeIndicadores>
+      <LinhaDeIndicadores forma="separado">
         <CartaoDeIndicador
+              destaque
           rotulo="Taxa de ocupação"
           valor={`${giro.taxaDeOcupacao}%`}
           apoio={`${giro.total - giro.disponiveis} de ${giro.total} cadeiras`}
@@ -296,7 +297,7 @@ function LinhaDoTempo({ dados }: { dados: PainelDeCadeiras }) {
                 return (
                   <span
                     key={h}
-                    className="absolute font-mono text-[0.625rem] tabular-nums text-[var(--color-texto-fraco)]"
+                    className="absolute font-mono text-[length:var(--texto-nano)] tabular-nums text-[var(--color-texto-fraco)]"
                     style={{ left: `${esquerda}%` }}
                   >
                     {hora(new Date(instante).toISOString())}
@@ -316,7 +317,7 @@ function LinhaDoTempo({ dados }: { dados: PainelDeCadeiras }) {
                     key={ocupacao.cadeira.id}
                     className="flex items-center gap-2"
                   >
-                    <span className="w-8 shrink-0 text-right font-mono text-[0.6875rem] tabular-nums text-[var(--color-texto-fraco)]">
+                    <span className="w-8 shrink-0 text-right font-mono text-[length:var(--texto-micro)] tabular-nums text-[var(--color-texto-fraco)]">
                       #{ocupacao.cadeira.numero}
                     </span>
 
@@ -347,7 +348,7 @@ function LinhaDoTempo({ dados }: { dados: PainelDeCadeiras }) {
                                   : 'var(--color-dado-1)',
                             }}
                           >
-                            <span className="truncate text-[0.6875rem] leading-none text-white">
+                            <span className="truncate text-[length:var(--texto-micro)] leading-none text-white">
                               {sessao.paciente}
                             </span>
                           </div>
