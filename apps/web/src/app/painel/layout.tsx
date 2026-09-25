@@ -8,20 +8,26 @@
  * dezenas de vezes por turno: a navegação precisa estar sempre no mesmo lugar, com o
  * destino atual marcado, e não competindo por espaço com o título da tela.
  *
- * A identidade de quem está logado fica no rodapé da barra, não no topo — o topo é
- * do conteúdo. É o padrão das duas refs-base.
+ * A identidade de quem está logado subiu para o canto superior direito, que é onde
+ * a referência de dashboard a põe. Ela morava no rodapé da barra lateral, e o
+ * comentário antigo aqui dizia que esse era o padrão das refs — não era: a ref põe
+ * foto, nome e e-mail no topo, e no rodapé da barra ela tem outra coisa. O rodapé
+ * ficou só com a saída.
  */
 
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Guarda } from '@/componentes/sistema/guarda';
 import Link from 'next/link';
 import {
   AcaoDoTopo,
   Icone,
+  IdentidadeDoTopo,
   ShellDePainel,
   type SecaoDeNavegacao,
 } from '@/componentes/sistema/painel';
 import { Botao, juntar } from '@/componentes/sistema/primitivos';
+import { buscarFilaDeContatos } from '@/sistema/fonte';
 import { useSessao } from '@/sistema/sessao';
 
 const SECOES: readonly SecaoDeNavegacao[] = [
@@ -31,7 +37,10 @@ const SECOES: readonly SecaoDeNavegacao[] = [
       { href: '/painel', rotulo: 'Pacientes do dia', icone: 'pacientes' as const },
       { href: '/painel/pacientes', rotulo: 'Todos os pacientes', icone: 'cadastro' as const },
       { href: '/painel/intervencoes', rotulo: 'Intervenções', icone: 'contato' as const },
-      { href: '/painel/contatos', rotulo: 'Solicitações de contato', icone: 'contato' as const },
+      /* "Solicitações de contato" com o contador ao lado passa de 16rem e sai
+         truncado no meio da palavra. O nome curto cabe com o número, e o item
+         está dentro da seção "Plantão", que já diz de que contato se trata. */
+      { href: '/painel/contatos', rotulo: 'Solicitações', icone: 'contato' as const },
       { href: '/painel/cadeiras', rotulo: 'Giro de cadeiras', icone: 'pacientes' as const },
       { href: '/painel/toxicidade', rotulo: 'Toxicidade', icone: 'cadastro' as const },
       { href: '/painel/navegacao', rotulo: 'Navegação', icone: 'cadastro' as const },
@@ -68,6 +77,52 @@ export default function LayoutDoPainel({ children }: { children: React.ReactNode
   const { usuario, sair } = useSessao();
   const router = useRouter();
 
+  /*
+   * O contador de quem está esperando contato — o "12+" do Tasks na referência.
+   *
+   * Ele existe neste item e em nenhum outro porque solicitação é a única coisa do
+   * plantão em que alguém está do outro lado ESPERANDO. Pôr número em todo item
+   * transformaria a barra numa tabela, e contador que aparece em tudo deixa de ser
+   * lido.
+   *
+   * Recarrega a cada troca de rota, e não num intervalo: quem atende uma
+   * solicitação sai da tela dela, e é aí que o número muda. Relógio de fundo
+   * gastaria rede de plantão para atualizar um número que ninguém está olhando.
+   *
+   * O erro derruba o contador e não a barra. Não é engolir falha: a fila tem tela
+   * própria, e é lá que a falha precisa aparecer com nome e motivo. Aqui, número
+   * errado é pior que número ausente — a enfermagem age por ele.
+   */
+  const [aguardando, setAguardando] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+    buscarFilaDeContatos()
+      .then((fila) => {
+        if (cancelado) return;
+        setAguardando(fila.filter((solicitacao) => solicitacao.situacao === 'ABERTA').length);
+      })
+      .catch(() => {
+        if (!cancelado) setAguardando(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [caminho]);
+
+  const secoes = useMemo(
+    () =>
+      SECOES.map((secao) => ({
+        ...secao,
+        itens: secao.itens.map((item) =>
+          item.href === '/painel/contatos' && aguardando != null
+            ? { ...item, contador: aguardando }
+            : item,
+        ),
+      })),
+    [aguardando],
+  );
+
   async function encerrar() {
     await sair();
     router.replace('/entrar');
@@ -78,7 +133,7 @@ export default function LayoutDoPainel({ children }: { children: React.ReactNode
       <ShellDePainel
         produto="AUREA"
         contexto="Plantão"
-        secoes={SECOES}
+        secoes={secoes}
         caminhoAtual={caminho}
         barraInferior={
           <nav
@@ -125,18 +180,24 @@ export default function LayoutDoPainel({ children }: { children: React.ReactNode
             icone="contato"
           />
         }
+        busca={{ destino: '/painel/pacientes', rotulo: 'Buscar paciente' }}
+        identidade={
+          <IdentidadeDoTopo nome={usuario?.nome ?? null} papel="Enfermagem" href="/painel/conta" />
+        }
+        /* O botão ocupa a largura da barra. Quando a identidade saiu daqui para o
+           topo, ele ficou sozinho no rodapé e encolheu para o tamanho da palavra:
+           42px de largura num rodapé de 232px, que lê como rabisco e não como
+           ação. A barra só aparece a partir de `lg`, então o alvo é de mouse — o
+           que estava errado era a forma, não o toque. */
         rodape={
-          <div className="flex flex-col gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-[var(--color-texto)]">
-                {usuario?.nome}
-              </p>
-              <p className="text-xs text-[var(--color-texto-fraco)]">Enfermagem</p>
-            </div>
-            <Botao variante="secundario" tamanho="compacto" onClick={encerrar}>
-              Sair
-            </Botao>
-          </div>
+          <Botao
+            variante="secundario"
+            tamanho="compacto"
+            onClick={encerrar}
+            className="w-full justify-center"
+          >
+            Sair
+          </Botao>
         }
       >
         {children}

@@ -998,6 +998,8 @@ export function BarraDoTopo({
   aoAlternarBarra,
   barraVisivel,
   acoes,
+  identidade,
+  busca,
   ocultarAlternador,
 }: {
   secoes: readonly SecaoDeNavegacao[];
@@ -1005,6 +1007,8 @@ export function BarraDoTopo({
   aoAlternarBarra(): void;
   barraVisivel: boolean;
   acoes?: ReactNode;
+  identidade?: ReactNode;
+  busca?: { destino: string; rotulo: string };
   /** Some onde a lateral já está escondida: recolher o que não aparece confunde. */
   ocultarAlternador?: boolean;
 }) {
@@ -1035,7 +1039,8 @@ export function BarraDoTopo({
         </div>
       )}
 
-      {/* A busca do topo, como na referência.
+      {/* A busca do topo, como na referência. Só existe onde o shell declarou um
+          destino — o app do paciente não declara e fica sem ela.
 
           NÃO É UM CAMPO DE TEXTO. É um botão com CARA de campo, e a diferença é
           funcional: campo no cabeçalho de painel rouba o foco do teclado sem
@@ -1049,9 +1054,14 @@ export function BarraDoTopo({
 
           O atalho é ⌘K por convenção — é o que Linear, Raycast e Notion usam, e
           o dedo de quem trabalha em painel já vai nele sozinho. */}
-      <BuscaDoTopo />
+      {busca && <BuscaDoTopo destino={busca.destino} rotulo={busca.rotulo} />}
 
-      {acoes && <div className="ml-auto flex items-center gap-2">{acoes}</div>}
+      {(acoes || identidade) && (
+        <div className="ml-auto flex items-center gap-2">
+          {acoes}
+          {identidade}
+        </div>
+      )}
     </header>
   );
 }
@@ -1061,10 +1071,20 @@ export function BarraDoTopo({
  *
  * Registra ⌘K / Ctrl+K na janela e navega. O `preventDefault` é necessário:
  * ⌘K é "abrir link" em alguns navegadores e o padrão dispararia junto.
+ *
+ * 🔴 O DESTINO ERA FIXO em `/painel/pacientes`, e o shell é o mesmo do app do
+ * paciente: quem estava em quimioterapia via "Buscar paciente" no próprio
+ * aplicativo e, ao tocar, era mandado para a lista de pacientes da equipe. A
+ * Guarda barra o acesso, então não vazou nada — mas o app oferecia ao paciente
+ * uma porta da área clínica, e oferecer já é defeito.
+ *
+ * Agora quem monta o shell declara o destino, e quem não declara não tem busca.
+ * É o tipo que impede a volta do defeito: não existe mais um padrão implícito
+ * apontando para o painel.
  */
-function BuscaDoTopo() {
+function BuscaDoTopo({ destino, rotulo }: { destino: string; rotulo: string }) {
   const router = useRouter();
-  const DESTINO = '/painel/pacientes';
+  const DESTINO = destino;
 
   useEffect(() => {
     function aoTeclar(evento: KeyboardEvent) {
@@ -1091,7 +1111,7 @@ function BuscaDoTopo() {
       )}
     >
       <Icone nome="lupa" />
-      <span className="text-[length:var(--texto-corpo)]">Buscar paciente</span>
+      <span className="text-[length:var(--texto-corpo)]">{rotulo}</span>
       {/* A tecla desenhada como tecla: moldura, fundo próprio, mono. Escrita
           como texto corrido ela lê como parte da frase. */}
       <kbd
@@ -1138,6 +1158,62 @@ export function AcaoDoTopo({
 }
 
 /**
+ * Quem está logado, no canto superior direito — o bloco de identidade da
+ * referência de dashboard.
+ *
+ * ELA MOSTRA NOME E PAPEL, NÃO NOME E E-MAIL. A referência põe o e-mail na
+ * segunda linha; a sessão daqui não carrega e-mail, e inventar um para
+ * preencher a forma seria escrever dado falso numa tela clínica. O papel é o que
+ * existe e é, além disso, o que muda o que a pessoa vê: quem está de plantão e
+ * quem administra o algoritmo leem telas diferentes, e a segunda linha passa a
+ * dizer em qual das duas a pessoa está.
+ *
+ * O bloco inteiro é um link para a Conta. Na referência ele não leva a lugar
+ * nenhum, mas um alvo de 200px que não responde ao clique é a primeira coisa que
+ * alguém tenta clicar.
+ */
+export function IdentidadeDoTopo({
+  nome,
+  papel,
+  href,
+}: {
+  nome: string | null;
+  papel: string;
+  href: string;
+}) {
+  /* Sem nome não há inicial: o círculo vira o ícone genérico de pessoa. É o caso
+     real do administrador, que tem conta de acesso e não tem ficha. */
+  const inicial = nome?.trim()?.[0]?.toUpperCase() ?? null;
+
+  return (
+    <Link
+      href={href}
+      className={juntar(
+        'flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1 transition-colors',
+        'hover:bg-[var(--color-nav-hover)]',
+      )}
+    >
+      <span
+        aria-hidden
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-azul-profundo)] text-[length:var(--texto-interface)] font-semibold text-[var(--color-creme)]"
+      >
+        {inicial ?? <Icone nome="conta" />}
+      </span>
+      {/* Some no estreito: a barra do topo já disputa espaço com título e busca,
+          e no celular a identidade não é o que a pessoa foi buscar ali. */}
+      <span className="hidden min-w-0 flex-col md:flex">
+        <span className="truncate text-[length:var(--texto-interface)] font-medium text-[var(--color-texto)]">
+          {nome ?? 'Sua conta'}
+        </span>
+        <span className="truncate text-[length:var(--texto-micro)] leading-tight text-[var(--color-texto-fraco)]">
+          {papel}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/**
  * O shell inteiro: barra lateral, barra do topo e área de conteúdo.
  *
  * Existe porque os dois layouts — plantão e administração — montavam a mesma estrutura
@@ -1152,8 +1228,11 @@ export function ShellDePainel({
   destaque,
   rodape,
   acoes,
+  identidade,
+  busca,
   barraInferior,
   larguraDoConteudo = 'ampla',
+  fundo = 'sistema',
   children,
 }: {
   produto: string;
@@ -1163,6 +1242,10 @@ export function ShellDePainel({
   destaque?: ReactNode;
   rodape?: ReactNode;
   acoes?: ReactNode;
+  /** O bloco de quem está logado, no fim da barra do topo. Ver `IdentidadeDoTopo`. */
+  identidade?: ReactNode;
+  /** Onde a busca do topo leva. Sem isto, o cabeçalho não tem busca. */
+  busca?: { destino: string; rotulo: string };
   /**
    * Navegação alternativa para telas estreitas — na prática, a barra de polegar do
    * app do paciente.
@@ -1181,12 +1264,29 @@ export function ShellDePainel({
    * o olho perde a volta da linha.
    */
   larguraDoConteudo?: 'ampla' | 'leitura';
+  /**
+   * `sistema` — o cinza neutro da referência, com a barra lateral no mesmo tom e
+   * o cartão branco subindo dele. É o painel da equipe e a administração.
+   *
+   * `creme` — a superfície da marca, que o app do paciente mantém. Não é
+   * preferência de tom: o app é texto corrido lido por alguém em quimioterapia,
+   * e ele veio da landing, onde o creme é a matéria. Trocar ali quebraria a
+   * continuidade que faz a porta parecer parte da mesma casa.
+   */
+  fundo?: 'sistema' | 'creme';
   children: ReactNode;
 }) {
   const [barraVisivel, setBarraVisivel] = useState(true);
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[var(--color-superficie)]">
+    <div
+      className={juntar(
+        'flex h-dvh overflow-hidden',
+        fundo === 'creme'
+          ? 'bg-[var(--color-superficie)]'
+          : 'superficie-neutra bg-[var(--color-fundo-sistema)]',
+      )}
+    >
       {barraVisivel && (
         <BarraLateral
           produto={produto}
@@ -1206,6 +1306,8 @@ export function ShellDePainel({
           barraVisivel={barraVisivel}
           aoAlternarBarra={() => setBarraVisivel((visivel) => !visivel)}
           acoes={acoes}
+          identidade={identidade}
+          busca={busca}
           ocultarAlternador={Boolean(barraInferior)}
         />
         <main

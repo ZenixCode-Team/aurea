@@ -307,6 +307,27 @@
   /* A barra é branca, igual às superfícies de conteúdo: quem separa as áreas é o
      filete, não a mudança de tom. Bege na navegação empurrava a barra para frente
      do conteúdo, que é o contrário do que um painel clínico precisa. */
+  /*
+   * O fundo do sistema da equipe — o cinza neutro medido na referência de
+   * dashboard (#f6f6f6), não o creme da marca.
+   *
+   * A relação que a referência estabelece é de TRÊS camadas e não de duas:
+   * barra lateral e área de conteúdo dividem o mesmo fundo, e o cartão branco
+   * é a única coisa que sobe dele. Aqui a barra era branca e o conteúdo creme,
+   * o que punha a mobília no mesmo tom dos cartões — barra e cartão liam como
+   * o mesmo material, e o fundo quente ficava no meio dos dois.
+   *
+   * O creme continua sendo a marca: landing e app do paciente não mudam. O
+   * painel da equipe é ferramenta de turno de doze horas, e ali o neutro serve
+   * melhor à leitura de números do que a temperatura da marca.
+   */
+  --color-fundo-sistema: #f6f6f6;
+  /* Um passo e dois passos abaixo do fundo do sistema — os equivalentes neutros
+     de `--color-superficie-baixa` e `--color-creme-fundo`. Ver `.superficie-neutra`. */
+  --color-fundo-sistema-baixo: #ececec;
+  --color-fundo-sistema-fundo: #e3e3e3;
+  /* Branco fora do sistema (app do paciente). Dentro de `.superficie-neutra` a
+     barra passa a dividir o fundo com o conteúdo, como na referência. */
   --color-nav-fundo: #ffffff;
   --color-nav-ativo: rgba(20, 32, 26, 0.075);
   --color-nav-hover: rgba(20, 32, 26, 0.04);
@@ -400,6 +421,30 @@ table,
    Usar estas e não `shadow-*` do Tailwind. A sombra do Tailwind é preta e de
    uma camada só: sobre creme ela acinzenta o papel.
    ========================================================================== */
+
+/*
+ * O escopo neutro do sistema da equipe.
+ *
+ * Trocar só o fundo do shell não bastava: pílula de filtro, trilho de medidor,
+ * barra de progresso e hover de linha saem todos de `--color-superficie-baixa`,
+ * que é creme. Com o fundo neutro embaixo, cada um deles virava uma mancha
+ * quente dentro de uma tela fria — e são vinte e três usos espalhados por
+ * `painel.tsx` e `primitivos.tsx`, que ninguém vai manter em duas versões.
+ *
+ * Redefinir os tokens aqui resolve os vinte e três de uma vez e mantém a
+ * decisão num lugar só: quem está dentro do shell do sistema lê cinza, quem
+ * está na landing ou no app do paciente continua lendo creme, sem `if` nenhum
+ * no componente.
+ *
+ * `--color-creme` NÃO entra: ele é a tinta do TEXTO sobre o cartão em destaque,
+ * não uma superfície. Neutralizá-lo apagaria o contraste de quem lê o número.
+ */
+.superficie-neutra {
+  --color-superficie: var(--color-fundo-sistema);
+  --color-nav-fundo: var(--color-fundo-sistema);
+  --color-superficie-baixa: var(--color-fundo-sistema-baixo);
+  --color-creme-fundo: var(--color-fundo-sistema-fundo);
+}
 
 .superficie {
   background-color: var(--color-superficie-alta);

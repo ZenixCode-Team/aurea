@@ -15,7 +15,12 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Guarda } from '@/componentes/sistema/guarda';
-import { Icone, ShellDePainel, type SecaoDeNavegacao } from '@/componentes/sistema/painel';
+import {
+  Icone,
+  IdentidadeDoTopo,
+  ShellDePainel,
+  type SecaoDeNavegacao,
+} from '@/componentes/sistema/painel';
 import { Botao, juntar } from '@/componentes/sistema/primitivos';
 import { useSessao } from '@/sistema/sessao';
 
@@ -137,33 +142,26 @@ export default function LayoutDoAdmin({ children }: { children: React.ReactNode 
             </ul>
           </nav>
         }
+        /* O administrador nao tem ficha de profissional, entao pode nao ter nome. O
+           bloco do topo trata isso: sem nome, o circulo vira icone e a primeira
+           linha diz "Sua conta" em vez de imprimir vazio. */
+        identidade={
+          <IdentidadeDoTopo
+            nome={usuario?.nome ?? null}
+            papel="Orientação clínica"
+            href="/admin"
+          />
+        }
+        busca={{ destino: '/admin/cadastros/pacientes', rotulo: 'Buscar paciente' }}
         rodape={
-          <div className="flex flex-col gap-2">
-            {/* O administrador nao tem ficha de profissional, entao nao tem nome a
-                mostrar. Sem nome, sobra o papel: e verdade, e cabe. */}
-            <div className="min-w-0">
-              {usuario?.nome && (
-                <p className="truncate text-sm font-medium text-[var(--color-texto)]">
-                  {usuario.nome}
-                </p>
-              )}
-              {/* Sem nome, o papel assume o posto de identidade e ganha o corpo dele.
-                  `juntar` concatena classe, nao resolve conflito do Tailwind: por isso
-                  a escolha e um ternario inteiro, e nao duas classes de tamanho. */}
-              <p
-                className={
-                  usuario?.nome
-                    ? 'text-xs text-[var(--color-texto-fraco)]'
-                    : 'text-sm font-medium text-[var(--color-texto)]'
-                }
-              >
-                Orientação clínica
-              </p>
-            </div>
-            <Botao variante="secundario" tamanho="compacto" onClick={encerrar}>
-              Sair
-            </Botao>
-          </div>
+          <Botao
+            variante="secundario"
+            tamanho="compacto"
+            onClick={encerrar}
+            className="w-full justify-center"
+          >
+            Sair
+          </Botao>
         }
       >
         {children}

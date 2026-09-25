@@ -150,6 +150,10 @@ export default function LayoutDoPaciente({ children }: { children: React.ReactNo
         caminhoAtual={caminho}
         barraInferior={barraDePolegar}
         larguraDoConteudo="leitura"
+        /* O app do paciente fica no creme. O painel da equipe foi para o neutro
+           da referência de dashboard; aqui a superfície veio da landing e é a
+           mesma matéria — quem entra vem de lá. */
+        fundo="creme"
         acoes={<AcaoDoTopo titulo="Avisos" href="/app/notificacoes" icone="aviso" />}
         rodape={
           <div className="flex flex-col gap-2">
