@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "conformidade": "node scripts/conformidade.mjs",
     "craft": "node scripts/craft.mjs",
-    "prova:rotas": "node provas/rotas.mjs"
+    "prova:rotas": "node provas/rotas.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@aurea/contratos": "workspace:*",
@@ -31,6 +32,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.11",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }

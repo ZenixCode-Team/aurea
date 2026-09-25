@@ -13,8 +13,16 @@
  * aqui, não espalhada em trinta arquivos.
  */
 
+import { z } from 'zod';
 import { ARVORE_DE_TRIAGEM } from '@aurea/contratos';
 import { chamar } from './api';
+import {
+  adaptarSolicitacaoDaFila,
+  adaptarSolicitacaoDoPaciente,
+  paginaDe,
+  solicitacaoDaFila,
+  solicitacaoDoPaciente,
+} from './contratos-da-api';
 import { ErroDaFonte } from './erros';
 import {
   AGENDA_SINTETICA,
@@ -374,30 +382,15 @@ export async function buscarHistoricoDoPaciente(): Promise<readonly DiaDoHistori
  * conversão, em vez do literal fixo que a fila do painel pode usar (lá a rota já
  * filtra `atendidaEm: null`, aqui vem tudo).
  */
-interface SolicitacaoDoPacienteCruaDaApi {
-  readonly id: string;
-  readonly solicitadaEm: string;
-  readonly atendidaEm: string | null;
-  readonly sessaoId: string | null;
-  readonly atendida: boolean;
-}
-
 export async function buscarSolicitacoesDoPaciente(): Promise<
   readonly SolicitacaoDeContato[]
 > {
   if (!usandoApi) return comAtraso(SOLICITACOES_DO_PACIENTE_SINTETICAS);
-  const pagina = await chamar<PaginaDaApi<SolicitacaoDoPacienteCruaDaApi>>(
-    '/paciente/solicitacoes-de-contato',
-  );
+  const pagina = await chamar('/paciente/solicitacoes-de-contato', {
+    formato: paginaDe(solicitacaoDoPaciente),
+  });
 
-  return pagina.itens.map((item) => ({
-    id: item.id,
-    criadaEm: item.solicitadaEm,
-    situacao: item.atendida ? ('ATENDIDA' as const) : ('ABERTA' as const),
-    atendidaEm: item.atendidaEm,
-    /* A API não guarda o motivo — `SolicitacaoDeContato` não tem a coluna. */
-    motivo: null,
-  }));
+  return pagina.itens.map(adaptarSolicitacaoDoPaciente);
 }
 
 export async function pedirContatoComEnfermagem(motivo: string | null): Promise<void> {
@@ -848,38 +841,13 @@ export async function buscarGiroDeCadeiras(): Promise<PainelDeCadeiras> {
  * passaram todas, e a tela que quebrava era justamente a que só importa quando
  * tem alguém esperando.
  */
-interface SolicitacaoCruaDaApi {
-  readonly id: string;
-  readonly solicitadaEm: string;
-  readonly sessaoId: string | null;
-  readonly paciente: { readonly id: string; readonly nome: string; readonly telefone?: string | null };
-}
-
 export async function buscarFilaDeContatos(): Promise<readonly SolicitacaoNaFila[]> {
   if (!usandoApi) return comAtraso(FILA_DE_CONTATOS_SINTETICA);
-  const pagina = await chamar<PaginaDaApi<SolicitacaoCruaDaApi>>(
-    '/painel/solicitacoes-de-contato',
-  );
+  const pagina = await chamar('/painel/solicitacoes-de-contato', {
+    formato: paginaDe(solicitacaoDaFila),
+  });
 
-  return pagina.itens.map((item) => ({
-    id: item.id,
-    criadaEm: item.solicitadaEm,
-    /* A rota filtra por `atendidaEm: null`: o que chega aqui está aberto, por
-       construção. Quando a API passar a devolver a situação, este literal sai e
-       o campo vem de lá — a tela não muda. */
-    situacao: 'ABERTA' as const,
-    atendidaEm: null,
-    /* ⚠️ A API NÃO GUARDA O MOTIVO. O paciente digita, o POST aceita no corpo, e
-       `SolicitacaoDeContato` não tem coluna para ele — está pedido no relatório.
-       Até lá, `null` é a verdade: escrever qualquer outra coisa aqui inventaria
-       o que a pessoa disse. */
-    motivo: null,
-    paciente: {
-      id: item.paciente.id,
-      nome: item.paciente.nome,
-      telefone: item.paciente.telefone ?? null,
-    },
-  }));
+  return pagina.itens.map(adaptarSolicitacaoDaFila);
 }
 
 export async function atenderSolicitacao(id: string, registro: string): Promise<void> {

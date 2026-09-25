@@ -14,7 +14,7 @@
     "conformidade": "pnpm --filter @aurea/web conformidade",
     "verificar": "pnpm typecheck && pnpm lint && pnpm test && pnpm conformidade && pnpm craft",
     "craft": "pnpm --filter @aurea/web craft",
-    "portao": "pnpm verificar && pnpm build"
+    "portao": "PROVA_DE_BANCO=1 pnpm verificar && pnpm build"
   },
   "engines": {
     "node": ">=20"

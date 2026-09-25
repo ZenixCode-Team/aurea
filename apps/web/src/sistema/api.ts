@@ -6,6 +6,7 @@
  * só em todo o sistema, em vez de trinta tratamentos diferentes.
  */
 
+import type { ZodType } from 'zod';
 import { ErroDaFonte } from './erros';
 
 const CHAVE_DO_TOKEN = 'aurea.token';
@@ -35,12 +36,29 @@ export function esquecerToken(): void {
    Chamada
    ========================================================================== */
 
-interface OpcoesDaChamada {
+interface OpcoesDaChamada<T = unknown> {
   readonly metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   readonly corpo?: unknown;
   /** Rotas públicas (entrar, recuperar) não mandam token. */
   readonly semAutenticacao?: boolean;
   readonly busca?: Record<string, string | number | undefined>;
+  /**
+   * O formato esperado da resposta.
+   *
+   * SEM ELE, `chamar<T>` é um `as T` — uma promessa que o TypeScript acredita e
+   * que ninguém confere. Foi assim que três defeitos desta leva passaram: a rota
+   * mandava `solicitadaEm` e o tipo dizia `criadaEm`, a rota mandava `descricao`
+   * e o tipo dizia `substancia`. O compilador ficava satisfeito e a tela
+   * quebrava (ou renderizava vazio) só quando existia dado de verdade.
+   *
+   * Com o formato declarado, a divergência vira erro NA FRONTEIRA, com o caminho
+   * do campo no console e uma mensagem que a pessoa entende — em vez de
+   * `undefined` viajando até um `.localeCompare` três telas adiante.
+   *
+   * É opcional de propósito: adotar rota a rota, começando pelas que já
+   * mostraram que divergem. Rota sem formato continua funcionando como antes.
+   */
+  readonly formato?: ZodType<T>;
 }
 
 /**
@@ -82,7 +100,7 @@ async function mensagemDoErro(resposta: Response, padrao: string): Promise<strin
   return padrao;
 }
 
-export async function chamar<T>(caminho: string, opcoes: OpcoesDaChamada = {}): Promise<T> {
+export async function chamar<T>(caminho: string, opcoes: OpcoesDaChamada<T> = {}): Promise<T> {
   const { metodo = 'GET', corpo, semAutenticacao = false, busca } = opcoes;
 
   const cabecalhos: Record<string, string> = {};
@@ -139,5 +157,20 @@ export async function chamar<T>(caminho: string, opcoes: OpcoesDaChamada = {}): 
   }
 
   if (resposta.status === 204) return undefined as T;
-  return (await resposta.json()) as T;
+
+  const dados: unknown = await resposta.json();
+  if (!opcoes.formato) return dados as T;
+
+  const analise = opcoes.formato.safeParse(dados);
+  if (analise.success) return analise.data;
+
+  /* O detalhe vai para o console de quem está desenvolvendo, e a mensagem da
+     tela fica em português: ninguém em turno de plantão precisa ler caminho de
+     campo do zod. O que ela precisa saber é que o dado não veio como devia e
+     que não é ela que resolve isso. */
+  console.error(`[AUREA] Resposta fora do contrato em ${caminho}:`, analise.error.issues);
+  throw new ErroDaFonte(
+    'O servidor respondeu num formato que este aplicativo não reconhece. A equipe técnica foi avisada pelo registro do navegador.',
+    'DESCONHECIDA',
+  );
 }
