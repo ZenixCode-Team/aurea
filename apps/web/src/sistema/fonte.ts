@@ -408,14 +408,15 @@ export async function pedirContatoComEnfermagem(motivo: string | null): Promise<
   });
 }
 
-export async function registrarAlergia(
-  substancia: string,
-  reacao: string | null,
-): Promise<void> {
+/**
+ * A rota aceita `{ descricao }` e mais nada — o `reacao` que ia junto era
+ * descartado em silêncio, porque a tabela não tem a coluna.
+ */
+export async function registrarAlergia(descricao: string): Promise<void> {
   if (!usandoApi) return;
   await chamar<unknown>('/paciente/alergias', {
     metodo: 'POST',
-    corpo: { descricao: substancia, reacao },
+    corpo: { descricao },
   });
 }
 

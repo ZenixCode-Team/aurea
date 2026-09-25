@@ -175,8 +175,7 @@ export default function PaginaDePerfil() {
               <ul className="flex flex-col gap-1.5">
                 {alergias.map((alergia) => (
                   <li key={alergia.id} className="text-sm text-[var(--color-texto)]">
-                    {alergia.substancia}
-                    {alergia.reacao ? `, ${alergia.reacao}` : ''}
+                    {alergia.descricao}
                   </li>
                 ))}
               </ul>

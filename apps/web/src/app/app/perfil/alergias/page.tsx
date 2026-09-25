@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import { Bloco, CabecalhoDePainel } from '@/componentes/sistema/painel';
 import { Aviso, Botao, Campo, Carregando } from '@/componentes/sistema/primitivos';
-import { buscarPerfilDoPaciente } from '@/sistema/fonte';
+import { ErroDaFonte, buscarPerfilDoPaciente, registrarAlergia } from '@/sistema/fonte';
 import type { Alergia } from '@/sistema/tipos';
 
 type Fase = 'carregando' | 'erro' | 'pronto';
@@ -18,7 +18,8 @@ export default function PaginaDeAlergias() {
   const [fase, setFase] = useState<Fase>('carregando');
   const [alergias, setAlergias] = useState<readonly Alergia[]>([]);
   const [substancia, setSubstancia] = useState('');
-  const [reacao, setReacao] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const [confirmacao, setConfirmacao] = useState(false);
 
   useEffect(() => {
@@ -49,18 +50,42 @@ export default function PaginaDeAlergias() {
     );
   }
 
-  function adicionar() {
-    if (!substancia.trim()) return;
-    const nova: Alergia = {
-      id: `local-${Date.now()}`,
-      substancia: substancia.trim(),
-      reacao: reacao.trim() || null,
-      origem: 'PACIENTE',
-    };
-    setAlergias((atuais) => [...atuais, nova]);
-    setSubstancia('');
-    setReacao('');
-    setConfirmacao(true);
+  /*
+   * 🔴 ISTO SÓ FAZIA `setState`.
+   *
+   * A tela dizia "este registro será enviado à equipe para conferência" e a
+   * alergia não saía do navegador: sumia no refresh e nunca chegou a ninguém.
+   * `registrarAlergia` existia em `fonte.ts` e `POST /paciente/alergias`
+   * respondia — a tela é que não chamava.
+   *
+   * Alergia medicamentosa relatada por paciente em quimioterapia é o dado que
+   * impede a prescrição errada. Ele não pode depender de a aba continuar aberta.
+   *
+   * A lista vem do servidor depois de gravar, então o que aparece na tela é o
+   * que existe no prontuário — inclusive o `origem: PACIENTE` e o estado de
+   * "aguardando conferência" que a equipe vai ver.
+   */
+  async function adicionar() {
+    const descricao = substancia.trim();
+    if (!descricao || enviando) return;
+
+    setEnviando(true);
+    setFalha(null);
+    try {
+      await registrarAlergia(descricao);
+      const perfil = await buscarPerfilDoPaciente();
+      setAlergias(perfil.alergias);
+      setSubstancia('');
+      setConfirmacao(true);
+    } catch (causa: unknown) {
+      setFalha(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível registrar agora. Tente de novo em instantes.',
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -76,8 +101,7 @@ export default function PaginaDeAlergias() {
           <ul className="flex flex-col gap-1.5">
             {alergias.map((alergia) => (
               <li key={alergia.id} className="text-sm text-[var(--color-texto)]">
-                {alergia.substancia}
-                {alergia.reacao ? `, ${alergia.reacao}` : ''}
+                {alergia.descricao}
               </li>
             ))}
           </ul>
@@ -89,7 +113,7 @@ export default function PaginaDeAlergias() {
           className="flex flex-col gap-4"
           onSubmit={(evento) => {
             evento.preventDefault();
-            adicionar();
+            void adicionar();
           }}
         >
           <Campo
@@ -99,14 +123,17 @@ export default function PaginaDeAlergias() {
             placeholder="Ex.: Dipirona"
             required
           />
-          <Campo
-            rotulo="Reação (opcional)"
-            value={reacao}
-            onChange={(evento) => setReacao(evento.target.value)}
-            placeholder="Ex.: Coceira, inchaço"
-          />
-          <Botao type="submit" tamanho="amplo">
-            Adicionar
+          {/* ⏳ O campo "Reação" saiu daqui: `AlergiaDoPaciente` não tem coluna
+              para ele, e a rota descartava o valor em silêncio. Pedir à pessoa
+              que descreva o que sentiu para jogar fora é pior do que não pedir.
+              Volta com a migration. */}
+          {falha && (
+            <Aviso tom="grave" titulo="Não foi registrado">
+              {falha}
+            </Aviso>
+          )}
+          <Botao type="submit" tamanho="amplo" disabled={enviando}>
+            {enviando ? 'Registrando…' : 'Adicionar'}
           </Botao>
         </form>
       </Bloco>

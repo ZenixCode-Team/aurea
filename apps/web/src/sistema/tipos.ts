@@ -102,10 +102,22 @@ export interface Contato {
   readonly relacao: string | null;
 }
 
+/**
+ * `descricao` e não `substancia`, e sem `reacao`: é o que a API manda e o que a
+ * tabela tem (`AlergiaDoPaciente` no schema só guarda `descricao`).
+ *
+ * 🔴 O nome divergente não era detalhe de estilo — `{alergia.substancia}` sobre
+ * um objeto que traz `descricao` renderiza VAZIO. A lista de alergias do
+ * paciente aparecia em branco nas duas telas que a mostram, num produto onde
+ * alergia medicamentosa é a informação que impede a prescrição errada.
+ *
+ * ⏳ `reacao` (o que a pessoa sentiu) não tem coluna. O campo saiu da tela em vez
+ * de ser concatenado dentro de `descricao`: string composta em dado de alergia
+ * vira ambiguidade na hora de ler o prontuário. Volta quando houver migration.
+ */
 export interface Alergia {
   readonly id: string;
-  readonly substancia: string;
-  readonly reacao: string | null;
+  readonly descricao: string;
   readonly origem: 'EQUIPE' | 'PACIENTE';
 }
 

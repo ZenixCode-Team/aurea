@@ -120,7 +120,7 @@ export const PERFIL_SINTETICO: PerfilDoPaciente = {
     ],
   },
   alergias: [
-    { id: 'a-1', substancia: 'Dipirona', reacao: 'Urticária', origem: 'EQUIPE' },
+    { id: 'a-1', descricao: 'Dipirona', origem: 'EQUIPE' },
   ],
 };
 
