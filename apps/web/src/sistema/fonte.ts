@@ -787,12 +787,51 @@ export async function buscarGiroDeCadeiras(): Promise<PainelDeCadeiras> {
   return chamar<PainelDeCadeiras>('/painel/cadeiras');
 }
 
+/**
+ * O formato REAL de `/painel/solicitacoes-de-contato`, conferido na API rodando.
+ *
+ * Não é o mesmo de `SolicitacaoNaFila`, e a diferença derrubava a tela: a rota
+ * manda `solicitadaEm`, a tela lê `criadaEm`, e a ordenação da fila faz
+ * `a.criadaEm.localeCompare(b.criadaEm)` — com `undefined` dos dois lados isso é
+ * `TypeError`, e a página inteira cai.
+ *
+ * 🔴 O defeito só aparecia COM FILA CHEIA. Fila vazia não entra no `sort`, e o
+ * ambiente de demonstração sempre teve zero solicitações — as varreduras de rota
+ * passaram todas, e a tela que quebrava era justamente a que só importa quando
+ * tem alguém esperando.
+ */
+interface SolicitacaoCruaDaApi {
+  readonly id: string;
+  readonly solicitadaEm: string;
+  readonly sessaoId: string | null;
+  readonly paciente: { readonly id: string; readonly nome: string; readonly telefone?: string | null };
+}
+
 export async function buscarFilaDeContatos(): Promise<readonly SolicitacaoNaFila[]> {
   if (!usandoApi) return comAtraso(FILA_DE_CONTATOS_SINTETICA);
-  const pagina = await chamar<PaginaDaApi<SolicitacaoNaFila>>(
+  const pagina = await chamar<PaginaDaApi<SolicitacaoCruaDaApi>>(
     '/painel/solicitacoes-de-contato',
   );
-  return pagina.itens;
+
+  return pagina.itens.map((item) => ({
+    id: item.id,
+    criadaEm: item.solicitadaEm,
+    /* A rota filtra por `atendidaEm: null`: o que chega aqui está aberto, por
+       construção. Quando a API passar a devolver a situação, este literal sai e
+       o campo vem de lá — a tela não muda. */
+    situacao: 'ABERTA' as const,
+    atendidaEm: null,
+    /* ⚠️ A API NÃO GUARDA O MOTIVO. O paciente digita, o POST aceita no corpo, e
+       `SolicitacaoDeContato` não tem coluna para ele — está pedido no relatório.
+       Até lá, `null` é a verdade: escrever qualquer outra coisa aqui inventaria
+       o que a pessoa disse. */
+    motivo: null,
+    paciente: {
+      id: item.paciente.id,
+      nome: item.paciente.nome,
+      telefone: item.paciente.telefone ?? null,
+    },
+  }));
 }
 
 export async function atenderSolicitacao(id: string, registro: string): Promise<void> {
