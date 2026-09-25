@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import {
-  Bricolage_Grotesque,
-  Familjen_Grotesk,
   IBM_Plex_Mono,
   Instrument_Serif,
+  Plus_Jakarta_Sans,
 } from "next/font/google";
 import "./globals.css";
 import { ProvedorDeSessao } from "@/sistema/sessao";
@@ -21,14 +20,14 @@ import { ProvedorDeSessao } from "@/sistema/sessao";
  * de eixo levemente inclinado. Em corpo de 15px numa tabela clínica isso não atrapalha a
  * leitura; em parágrafo, dá voz.
  */
-const sansDaInterface = Familjen_Grotesk({
+const sansDaInterface = Plus_Jakarta_Sans({
   variable: "--fonte-sans",
   subsets: ["latin"],
   display: "swap",
 });
 
 /**
- * Bricolage Grotesque nos títulos do sistema.
+ * Plus Jakarta Sans nos títulos do sistema — a MESMA família do corpo.
  *
  * O contraste que faltava. A Bricolage tem largura e peso variáveis e formas
  * declaradamente idiossincráticas — terminais cortados em ângulo, aberturas estreitas,
@@ -39,9 +38,10 @@ const sansDaInterface = Familjen_Grotesk({
  * numa coluna de tabela. E ela entra no sistema, não na landing — lá o display continua
  * sendo a Instrument Serif, que é o imprint da ref escolhida pelo João no briefing.
  */
-const tituloDoSistema = Bricolage_Grotesque({
+const tituloDoSistema = Plus_Jakarta_Sans({
   variable: "--fonte-titulo",
   subsets: ["latin"],
+  weight: ["700", "800"],
   display: "swap",
 });
 
