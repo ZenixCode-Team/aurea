@@ -12,7 +12,9 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
     "conformidade": "pnpm --filter @aurea/web conformidade",
-    "verificar": "pnpm typecheck && pnpm lint && pnpm test && pnpm conformidade"
+    "verificar": "pnpm typecheck && pnpm lint && pnpm test && pnpm conformidade && pnpm craft",
+    "craft": "pnpm --filter @aurea/web craft",
+    "portao": "pnpm verificar && pnpm build"
   },
   "engines": {
     "node": ">=20"

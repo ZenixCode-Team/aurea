@@ -15,10 +15,20 @@ import { join, relative } from 'node:path';
 const RAIZ = new URL('..', import.meta.url).pathname;
 const FONTE = join(RAIZ, 'src');
 
-/** Comentários explicam as proibições — são o único lugar onde os termos podem aparecer. */
+/**
+ * Comentários explicam as proibições — são o único lugar onde os termos podem
+ * aparecer, então eles saem antes da verificação.
+ *
+ * O comentário de bloco vira as MESMAS QUEBRAS DE LINHA que ocupava, e não
+ * vazio. Apagá-lo por inteiro encurta o arquivo e desloca a numeração de tudo
+ * que vem depois: a primeira violação que este verificador apontou caiu numa
+ * linha de `import`, dezenas de linhas acima do problema real. Verificador que
+ * aponta a linha errada custa mais tempo do que economiza, e ensina o time a não
+ * confiar nele.
+ */
 function semComentarios(texto) {
   return texto
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, (bloco) => '\n'.repeat((bloco.match(/\n/g) ?? []).length))
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 
@@ -39,6 +49,71 @@ const LEIS = [
       {
         padrao: /\btom=\{?["']?(verde|amarelo|vermelho|silencio)\b/,
         motivo: 'indicador com tom da escala de risco no app do paciente',
+      },
+    ],
+  },
+  {
+    /**
+     * O vão que deixou passar uma barra de progresso VERDE no app do paciente.
+     *
+     * A Lei 2 acima varre `src/app/app/`, que é onde as telas do paciente moram.
+     * Mas a cor não estava numa tela: estava em `BarraDeProgresso`, dentro de
+     * `componentes/sistema/painel.tsx` — um componente compartilhado, escrito com
+     * `--color-sage` na mão. A tela do paciente importava o componente limpo, o
+     * componente trazia a cor clínica junto, e nenhuma das regras olhava para lá.
+     *
+     * Por que `sage` e não `--color-risco-verde`: são dois tokens para o mesmo
+     * significado. `--color-risco-verde` é a faixa no painel; `--color-sage` é a
+     * mesma faixa na paleta de marca, e o próprio `globals.css` avisa em caixa
+     * alta que ela é COR CLÍNICA e que por isso não acompanhou a virada do fundo
+     * da marca para o azul.
+     *
+     * O escopo é `componentes/` (os primitivos do sistema, que por definição
+     * rodam dentro do app do paciente) e NÃO `components/`, que é a landing —
+     * lá a escala de triagem é a espinha narrativa declarada do ADR-002, e verde
+     * significando verde é o assunto da página.
+     */
+    nome: 'Lei 2 — cor clínica não entra por componente compartilhado',
+    escopo: /^src\/componentes\//,
+    proibido: [
+      {
+        padrao: /--color-sage\b|\b(?:bg|text|border|from|to|via)-sage\b/,
+        motivo: 'sage (a faixa verde da escala) usado em primitivo do sistema',
+      },
+    ],
+  },
+  {
+    /**
+     * O outro vão da Lei 2, irmão do da cor por componente compartilhado.
+     *
+     * A lei diz que o paciente nunca vê cor de risco, nome de regra NEM NOME DE
+     * CAMPO. As regras acima cobriam a cor e a regra; o nome de campo passou.
+     *
+     * O que aconteceu: a pergunta "Onde dói?" renderizava `{opcao}` direto — o
+     * valor de `LOCAIS_DE_DOR`, que é identificador de contrato. Quem estava com
+     * dor via, como opções de toque, `ABDOMINAL`, `BOCA_OU_GARGANTA` e
+     * `OSSOS_OU_ARTICULACOES`: caixa alta, sublinhado no lugar do espaço, sem
+     * acento. O cabeçalho do próprio arquivo jurava que a tela "nunca mostra
+     * nome de campo técnico".
+     *
+     * A regra pega a FORMA do identificador, que é o que se pode verificar
+     * mecanicamente: duas ou mais palavras em CAIXA_ALTA ligadas por sublinhado,
+     * dentro de JSX. Identificador de uma palavra só (`OUTRO`) escapa — por isso
+     * isto é rede, não prova. A trava forte é o mapa de rótulos morar junto do
+     * enum, em `@aurea/contratos`, onde quem acrescenta um valor à lista vê o
+     * rótulo faltando na linha seguinte.
+     */
+    nome: 'Lei 2 — o paciente não vê nome de campo',
+    escopo: /^src\/app\/app\//,
+    proibido: [
+      {
+        padrao: /[>{]\s*\{?\s*['"`]?[A-Z]{2,}(?:_[A-Z]{2,})+['"`]?\s*\}?\s*[<}]/,
+        /* `import`/`export` ficam de fora, e a primeira execução mostrou por
+           quê: a regra acusou `import { ROTULO_DA_CATEGORIA }` — que é
+           exatamente a SOLUÇÃO do problema, um mapa de rótulos sendo trazido
+           para a tela. */
+        ignorarLinha: /^\s*(?:import|export)\b/,
+        motivo: 'identificador em CAIXA_ALTA renderizado na tela do paciente',
       },
     ],
   },
@@ -91,9 +166,13 @@ for await (const caminho of arquivos(FONTE)) {
 
   for (const lei of LEIS) {
     if (!lei.escopo.test(relativo)) continue;
-    for (const { padrao, motivo } of lei.proibido) {
+    for (const { padrao, motivo, ignorarLinha } of lei.proibido) {
       const linhas = conteudo.split('\n');
       linhas.forEach((linha, indice) => {
+        /* Escape por LINHA, não por lei. Chave de importação tem a mesma forma
+           de chave de JSX e nenhum dos dois significados; excluir a lei inteira
+           por causa disso tiraria a proteção do arquivo todo. */
+        if (ignorarLinha?.test(linha)) return;
         if (padrao.test(linha)) {
           violacoes.push({ lei: lei.nome, arquivo: relativo, linha: indice + 1, motivo });
         }

@@ -102,8 +102,16 @@ Senha única: `aurea-demo-2026`
 ## Verificação
 
 ```bash
-pnpm verificar     # typecheck + lint + testes + leis clínicas, nessa ordem
+pnpm verificar     # typecheck + lint + testes + leis clínicas + craft — o ciclo curto
+pnpm portao        # tudo acima + build. É este que vale antes de commitar.
 ```
+
+**Por que o `build` é um estágio separado e obrigatório:** `typecheck` e `lint`
+não olham o CSS gerado. Já aconteceu de os dois passarem verdes com **todas as
+rotas devolvendo 500** — uma string com cara de classe do Tailwind, escrita
+dentro da mensagem de erro de um script, virou uma regra de CSS inválida. O
+`build` é o único estágio que compila o CSS, e é por isso que ele é o último
+portão antes do commit.
 
 É o portão inteiro num comando só — nada entra sem ele passar. Cada etapa também roda
 sozinha, para o ciclo curto:
@@ -111,9 +119,26 @@ sozinha, para o ciclo curto:
 ```bash
 pnpm typecheck     # 4 projetos
 pnpm lint
-pnpm test          # 61 testes
-pnpm conformidade  # as leis clínicas
+pnpm test          # 158 testes
+pnpm conformidade  # as leis clínicas (dano ao paciente)
+pnpm craft         # a disciplina visual (ADR-006)
 ```
+
+`conformidade` e `craft` são irmãos separados de propósito. O primeiro guarda o
+que machuca alguém se quebrar; o segundo guarda o que apodrece devagar. Misturar
+os dois ensinaria o time a ignorar a saída vermelha.
+
+E uma prova que precisa do servidor no ar, por isso fora do portão:
+
+```bash
+pnpm dev                                  # em outro terminal
+pnpm --filter @aurea/web prova:rotas      # 38 rotas devolvem 200 com HTML?
+```
+
+Sem dependência e sem navegador, de propósito: ela responde à pergunta que
+nenhum estágio estático responde — cada rota está de pé? — e roda em segundos.
+Erro de console em página cliente continua fora do alcance dela, e continua
+sendo trabalho de revisão no navegador.
 
 O `conformidade.mjs` falha o processo se qualquer cor de risco vazar para o app do
 paciente, se um token de risco for usado como decoração, ou se aparecer `any`. Revisão por

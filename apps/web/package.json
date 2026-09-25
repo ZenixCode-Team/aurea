@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "conformidade": "node scripts/conformidade.mjs"
+    "conformidade": "node scripts/conformidade.mjs",
+    "craft": "node scripts/craft.mjs",
+    "prova:rotas": "node provas/rotas.mjs"
   },
   "dependencies": {
     "@aurea/contratos": "workspace:*",
