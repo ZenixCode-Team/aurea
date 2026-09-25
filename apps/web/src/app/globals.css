@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* O Tailwind 4 descobre as classes varrendo o projeto atrás de qualquer string
+   com cara de classe — inclusive dentro de arquivos que nunca chegam ao
+   navegador. `scripts/craft.mjs` é um verificador cujas MENSAGENS DE ERRO citam
+   nomes de classe para ensinar a correção; o Tailwind leu uma delas como classe
+   de verdade, gerou `transition-timing-function: var(--ease-*)`, e o `*`
+   derrubou o parser de CSS. Resultado: todas as rotas em 500 por causa de um
+   texto de ajuda.
+
+   Nenhum script gera marcação. Tirá-los da varredura é correto e fecha a classe
+   inteira do problema, não só a ocorrência. */
+@source not "../../scripts";
+
 /* ==========================================================================
    AUREA — tokens do design system
    Origem: ADR-002 (direção visual) · refs-base titanintake.com + oevra.com
@@ -135,9 +147,158 @@
   --radius-pilula: 999px;
 
   /* Sombra em duas camadas — contato curto + difusão longa. Uma camada só
-     produz aquele halo cinza chapado que denuncia o card genérico. */
-  --sombra-cartao: 0 1px 2px rgba(20, 32, 26, 0.04), 0 4px 12px rgba(20, 32, 26, 0.05);
-  --sombra-elevada: 0 2px 4px rgba(20, 32, 26, 0.05), 0 12px 28px rgba(20, 32, 26, 0.09);
+     produz aquele halo cinza chapado que denuncia o card genérico.
+
+     Ganharam a LUZ DE TOPO (ADR-006) e uma terceira camada. Estes dois tokens
+     são usados ao lado de `border` de verdade em doze pontos do sistema, então
+     aqui o filete NÃO entra como `inset … 0 0 0 1px` — sairia traço duplo. Quem
+     nasce sem borda usa as classes `.superficie*`, que trazem o filete dentro
+     da elevação e não ocupam caixa. */
+  --sombra-cartao:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 1px rgba(20, 32, 26, 0.04),
+    0 4px 10px -2px rgba(20, 32, 26, 0.05);
+  --sombra-elevada:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(20, 32, 26, 0.05),
+    0 8px 20px -4px rgba(20, 32, 26, 0.09),
+    0 24px 48px -12px rgba(20, 32, 26, 0.1);
+
+  /* ======================================================================
+     ELEVAÇÃO — o sistema de material (ADR-006)
+
+     O que havia antes: borda de 1px mais uma sombra difusa. Produz um retângulo
+     CORRETO, e é exatamente o acabamento que o João reprovou no ADR-004 como
+     "cara de protótipo". A correção de lá foi de layout (sidebar, trilha, KPI);
+     esta é de matéria.
+
+     Três coisas, juntas, é o que separa superfície desenhada de retângulo:
+
+     1. SOMBRA EM TRÊS CAMADAS, não uma. Contato (1px, quase opaca) · forma
+        (4-8px) · difusão (16-40px, quase transparente). Uma camada só chapa.
+
+     2. TINTA, NUNCA PRETO. `rgba(20,32,26,…)` é o token de texto. Sombra preta
+        sobre creme acinzenta o papel — o creme vira sujo em vez de sombreado.
+        A sombra tem que ser da família do fundo, mais escura.
+
+     3. LUZ NO TOPO. `inset 0 1px 0 rgba(255,255,255,…)` no topo da superfície.
+        É o detalhe que o olho lê como "objeto sob uma luz" e não "área pintada".
+        Sem isso, elevação nenhuma convence — é o truque do Linear, do Vercel e
+        de qualquer painel que pareça usinado.
+
+     A escala é de USO, não de números: cada nível diz onde se aplica. Nível
+     inventado no meio do caminho é como escala de sombra morre.
+     ====================================================================== */
+
+  /* Plano — vive no fundo. Filete, sem sombra. Tabela, linha de lista, campo. */
+  --elevacao-plano:
+    inset 0 0 0 1px rgba(20, 32, 26, 0.07);
+
+  /* Apoiado — cartão de conteúdo. O nível mais comum do sistema. */
+  --elevacao-apoiado:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px rgba(20, 32, 26, 0.07),
+    0 1px 1px rgba(20, 32, 26, 0.04),
+    0 4px 10px -2px rgba(20, 32, 26, 0.05);
+
+  /* Erguido — cartão sob o cursor, indicador em destaque, cabeçalho fixo. */
+  --elevacao-erguido:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(20, 32, 26, 0.09),
+    0 1px 2px rgba(20, 32, 26, 0.05),
+    0 8px 20px -4px rgba(20, 32, 26, 0.09);
+
+  /* Flutuante — modal, menu, folha. Sai do plano da página de verdade. */
+  --elevacao-flutuante:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 0 0 1px rgba(20, 32, 26, 0.1),
+    0 2px 4px rgba(20, 32, 26, 0.04),
+    0 12px 24px -6px rgba(20, 32, 26, 0.1),
+    0 32px 64px -16px rgba(20, 32, 26, 0.14);
+
+  /* Afundado — o poço. Campo de busca, trilho de barra de progresso, o vazio
+     onde algo vai entrar. Inverte a luz: escuro no topo, claro embaixo. */
+  --elevacao-afundada:
+    inset 0 1px 2px rgba(20, 32, 26, 0.09),
+    inset 0 0 0 1px rgba(20, 32, 26, 0.06),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+
+  /* Superfície invertida (azul profundo). A luz de topo branca some — sobre
+     escuro ela vira risco de giz. Vira claro da própria família, a 8%. */
+  --elevacao-invertida:
+    inset 0 1px 0 rgba(180, 214, 240, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 12px 28px -8px rgba(9, 29, 42, 0.5);
+
+  /* ======================================================================
+     ESCALA TIPOGRÁFICA — medida no produto, não derivada de razão
+
+     A primeira versão desta escala saiu de uma razão de 1.2 a partir de 14px.
+     Era limpa no papel e ERRADA: contada no código, ela não continha os dois
+     tamanhos mais usados do sistema — 15px (18 ocorrências) e 17px (12). Razão
+     bonita que não contém o que o produto usa não é escala, é enfeite, e o
+     resultado prático seria 30 telas continuarem com tamanho avulso porque o
+     token certo não existia.
+
+     Esta saiu do inverso: contei o que já estava escrito, entendi o PAPEL de
+     cada tamanho e dei nome a ele. Onde havia quase-duplicata sem motivo (32px
+     e 34px para o mesmo `h1`, em telas diferentes), colapsei — essa parte é
+     correção de inconsistência, não preferência.
+
+     O nome é o papel. `--texto-leitura` não é "17px": é o corpo do app do
+     paciente, que é maior de propósito porque quem lê pode estar no pior dia do
+     ciclo. Quem for mexer precisa saber disso pelo nome, sem caçar o ADR.
+     ====================================================================== */
+  /* 10px. Existe porque três lugares do sistema precisam de rótulo ABAIXO do
+     micro e chegaram nele por conta própria: o relógio da grade de cadeiras, a
+     legenda sob a barra de volume e o selo de não validado. Todos são texto que
+     acompanha um número e não pode competir com ele. É o piso — nada menor
+     entra, porque abaixo de 10px a mono perde o contorno na tela do plantão. */
+  --texto-nano: 0.625rem;
+  --texto-micro: 0.6875rem; /* 11px — rótulo mono, entreletra alta */
+  --texto-mini: 0.75rem; /* 12px — legenda, rodapé de indicador */
+  --texto-apoio: 0.8125rem; /* 13px — secundário de linha densa */
+  --texto-corpo: 0.875rem; /* 14px — corpo do painel */
+  --texto-interface: 0.9375rem; /* 15px — o mais usado: botão, link, item de lista */
+  --texto-corpo-amplo: 1rem; /* 16px — corpo geral */
+  --texto-leitura: 1.0625rem; /* 17px — corpo do app do paciente (ver acima) */
+  --texto-sub: 1.125rem; /* 18px — título de bloco */
+  /* 20px. É o corpo das OPÇÕES do check-in, e o número sai do DC-001, não de
+     gosto: quem responde pode estar com tremor, fraqueza e a visão embaçada
+     pelo colírio da sessão. Não é o mesmo papel de `--texto-sub`, que é título
+     de bloco no painel — por isso token próprio e não reaproveitamento. */
+  --texto-opcao: 1.25rem;
+  --texto-titulo: 1.375rem; /* 22px — título de seção */
+  --texto-pergunta: 1.75rem; /* 28px — a pergunta do check-in (mínimo do DC-001) */
+  --texto-pagina: 2.125rem; /* 34px — h1, em TODA tela do sistema */
+  --texto-numero: 2.25rem; /* 36px — indicador na malha */
+  --texto-numero-alto: 2.5rem; /* 40px — o número dominante da tela, um por tela */
+  --texto-marca: 3rem; /* 48px — o wordmark em display, só nas telas de porta */
+
+  /* ======================================================================
+     MOTION — curvas nomeadas por INTENÇÃO, não por matemática
+
+     `--ease-saida` e `--ease-entrada` já existiam e continuam. O que faltava era
+     a curva de INTERFACE: o movimento de 120-260ms que acontece debaixo do dedo,
+     centenas de vezes por plantão. Curva errada aí é o que faz um painel parecer
+     lento mesmo rodando a 60fps.
+     ====================================================================== */
+
+  /* Padrão de interface. Sai rápido, chega devagar — a percepção de resposta
+     mora nos primeiros 40ms, e esta curva gasta quase todo o movimento ali. */
+  --ease-interface: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Com passagem do ponto final, sem balanço de brinquedo. Só onde algo APARECE:
+     pill que muda de estado, selo que entra. Nunca em cor nem em opacidade —
+     ultrapassar o valor final numa cor produz um flash. */
+  --ease-chegada: cubic-bezier(0.22, 1.2, 0.36, 1);
+  /* Saída. Mais rápida que a entrada: o que vai embora não merece o tempo do
+     que chega, e esperar uma saída lenta é a queixa nº 1 de UI animada. */
+  --ease-partida: cubic-bezier(0.4, 0, 1, 1);
+
+  --tempo-toque: 120ms; /* realce, foco, mudança de cor sob o dedo */
+  --tempo-interface: 200ms; /* estado de componente, elevação, abrir/fechar */
+  --tempo-transicao: 320ms; /* troca de conteúdo, entrada de lista */
+  --tempo-cena: 560ms; /* mudança de tela inteira. Teto do sistema. */
 
   /* --- Navegação ---
      Deliberadamente fora da escala de risco. A barra lateral é mobília: se ela
@@ -183,12 +344,205 @@ body {
 }
 
 /* Foco visível — requisito de acessibilidade, não estilo.
-   O público inclui paciente idoso e navegação por teclado. */
+   O público inclui paciente idoso e navegação por teclado.
+
+   Dois anéis, e o de dentro é o que faz funcionar: o lime sozinho some sobre a
+   superfície creme quando o elemento focado é claro (contraste 1,4:1 contra
+   #fbf9ef — invisível). O anel interno de tinta separa o lime do fundo e dá o
+   contorno que se lê em qualquer superfície do sistema, inclusive sobre a azul
+   invertida. A enfermagem opera no teclado: foco que some é erro de operação. */
 :focus-visible {
   outline: 2px solid var(--color-lime);
-  outline-offset: 3px;
-  border-radius: 2px;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 1px rgba(20, 32, 26, 0.85);
+  border-radius: 3px;
 }
+
+/* Números — em TODA a interface, não só onde alguém lembrou.
+   Dígito de largura variável faz a coluna da tabela dançar a cada atualização
+   ao vivo do plantão, e `1` estreito ao lado de `8` largo muda o comprimento
+   aparente de "38,9 °C" entre dois pacientes. Tabular resolve os dois. */
+table,
+[data-numero],
+.numero {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barra de rolagem — o painel rola o dia inteiro. A barra padrão do sistema é
+   cinza-azulada e é o único elemento da tela que não pertence à paleta. */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(20, 32, 26, 0.16);
+    border-radius: 999px;
+    /* Borda da cor do fundo em vez de largura menor: o alvo de arraste continua
+       com 11px para o mouse, e o traço visível fica com 5px. */
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(20, 32, 26, 0.3);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+/* ==========================================================================
+   Material — as classes que dão matéria às superfícies (ADR-006)
+
+   Usar estas e não `shadow-*` do Tailwind. A sombra do Tailwind é preta e de
+   uma camada só: sobre creme ela acinzenta o papel.
+   ========================================================================== */
+
+.superficie {
+  background-color: var(--color-superficie-alta);
+  border-radius: var(--radius-amplo);
+  box-shadow: var(--elevacao-apoiado);
+}
+
+.superficie-plana {
+  background-color: var(--color-superficie-alta);
+  border-radius: var(--radius-sistema);
+  box-shadow: var(--elevacao-plano);
+}
+
+.superficie-afundada {
+  background-color: var(--color-superficie-baixa);
+  border-radius: var(--radius-sistema);
+  box-shadow: var(--elevacao-afundada);
+}
+
+/* Superfície que responde ao cursor. A elevação sobe E o objeto sobe 1px —
+   as duas coisas juntas. Sombra crescendo com o objeto parado lê como o objeto
+   ficando mais pesado, não mais perto; é o erro mais comum de hover elevado. */
+.superficie-viva {
+  background-color: var(--color-superficie-alta);
+  border-radius: var(--radius-amplo);
+  box-shadow: var(--elevacao-apoiado);
+  transition:
+    box-shadow var(--tempo-interface) var(--ease-interface),
+    transform var(--tempo-interface) var(--ease-interface);
+}
+
+@media (hover: hover) {
+  .superficie-viva:hover {
+    box-shadow: var(--elevacao-erguido);
+    transform: translateY(-1px);
+  }
+}
+
+/* O clique afunda de volta, sempre — sem isso o cartão fica "colado" no ar
+   depois do toque, que é o que denuncia elevação decorativa. */
+.superficie-viva:active {
+  box-shadow: var(--elevacao-plano);
+  transform: translateY(0);
+  transition-duration: var(--tempo-toque);
+}
+
+/* Textura de papel nas superfícies grandes do sistema.
+
+   O `.grain` da landing entra por cima com `mix-blend-mode: overlay` e opacidade
+   0,14 — calibrado para WebGL saturado. Sobre creme a 0,14 aquilo suja. Aqui a
+   textura é a mesma família, com frequência maior (grão mais fino) e opacidade
+   de 0,035: não se vê, mas tira o chapado do fundo liso. É a diferença entre
+   papel e preenchimento de cor. */
+.textura-papel {
+  position: relative;
+  isolation: isolate;
+}
+
+.textura-papel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+}
+
+/* ==========================================================================
+   Coreografia de entrada
+
+   Lista que aparece inteira de uma vez lê como recarga de página. Lista em
+   cascata lê como conteúdo chegando. A diferença é 40ms por item.
+
+   `both` mantém o quadro inicial durante o atraso: sem ele o item pisca visível
+   antes de começar a animação, que é pior que não animar.
+
+   Teto de 12 itens no atraso acumulado. O painel lista 26 pacientes; a 40ms
+   cada, o 26º entraria 1,04s depois do primeiro — a enfermagem estaria lendo o
+   terceiro nome enquanto o resto ainda chega. Acima do 12º todos entram juntos.
+   ========================================================================== */
+
+/* Esqueleto de carregamento — varredura, não pulso.
+
+   O gradiente tem TRÊS paradas e a do meio é branca a 60%: com duas paradas a
+   luz entra pela borda como uma cortina. Com a parada clara no centro ela lê
+   como reflexo passando por cima da superfície, que é o efeito.
+
+   `background-size: 200%` com a posição indo de 100% a -100%: a varredura
+   atravessa o bloco inteiro e sai do outro lado antes de recomeçar. */
+@keyframes varredura {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.esqueleto {
+  background-color: var(--color-superficie-baixa);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: varredura 1.4s var(--ease-interface) infinite;
+}
+
+@keyframes subir-entrando {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.entrada {
+  animation: subir-entrando var(--tempo-transicao) var(--ease-interface) both;
+}
+
+.entrada-cascata > * {
+  animation: subir-entrando var(--tempo-transicao) var(--ease-interface) both;
+}
+
+.entrada-cascata > *:nth-child(1) { animation-delay: 0ms; }
+.entrada-cascata > *:nth-child(2) { animation-delay: 40ms; }
+.entrada-cascata > *:nth-child(3) { animation-delay: 80ms; }
+.entrada-cascata > *:nth-child(4) { animation-delay: 120ms; }
+.entrada-cascata > *:nth-child(5) { animation-delay: 160ms; }
+.entrada-cascata > *:nth-child(6) { animation-delay: 200ms; }
+.entrada-cascata > *:nth-child(7) { animation-delay: 240ms; }
+.entrada-cascata > *:nth-child(8) { animation-delay: 280ms; }
+.entrada-cascata > *:nth-child(9) { animation-delay: 320ms; }
+.entrada-cascata > *:nth-child(10) { animation-delay: 360ms; }
+.entrada-cascata > *:nth-child(11) { animation-delay: 400ms; }
+.entrada-cascata > *:nth-child(n + 12) { animation-delay: 440ms; }
 
 /* ==========================================================================
    Utilitários autorais
@@ -214,9 +568,13 @@ body {
    nível um em vez de se subordinar a ele. Do `h2` para baixo, hierarquia é peso da sans. */
 .titulo {
   font-family: var(--font-titulo);
-  font-variation-settings: "wdth" 95;
-  letter-spacing: -0.025em;
-  font-weight: 600;
+  /* A entreletra negativa é o que dá o aperto dos títulos da referência, onde
+     "Dashboard" vem grande, pesado e fechado. O eixo `wdth` saiu junto com a
+     Bricolage: a Plus Jakarta não tem eixo de largura, e declarar um eixo que a
+     fonte não tem é linha morta que confunde quem lê depois. O aperto agora vem
+     de `letter-spacing`, e o peso de `font-weight`. */
+  letter-spacing: -0.03em;
+  font-weight: 800;
 }
 
 /* Rótulo de seção — assinatura que funde as duas refs:

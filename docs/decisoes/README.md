@@ -17,6 +17,7 @@ considerada e por que caiu.
 | [ADR-003](ADR-003-monorepo-e-nucleo-da-triagem.md) | Monorepo e núcleo da triagem | aceito |
 | [ADR-004](ADR-004-direcao-visual-dos-paineis.md) | Direção visual dos painéis internos | aceito |
 | [ADR-005](ADR-005-paleta-de-dados-nao-clinica.md) | Paleta de dados não-clínica | aceito |
+| [ADR-006](ADR-006-material-e-elevacao.md) | Material e elevação — o sistema de superfícies | aceito |
 | [DC-001](DC-001-ui-do-sistema-aurea.md) | Direção criativa da UI do sistema | vigente |
 
 **Sobre o ADR-002:** o README do projeto e vários comentários no código citam "ADR-002 —
