@@ -905,9 +905,17 @@ export async function rotasDoPainel(app: FastifyInstance) {
 
     const agora = new Date();
     const desde = new Date(agora.getTime() - dias * 24 * 60 * 60 * 1000);
+    /* A consulta busca DUAS janelas, não uma.
+     
+       A tela precisa dizer se a contagem está subindo ou descendo, e para isso o
+       motor compara a janela atual com a imediatamente anterior, do mesmo
+       tamanho. Buscar o dobro do período numa consulta só é mais barato que duas
+       idas ao banco, e o recorte de cada lado é feito na função pura — que é
+       onde a regra da fronteira vive e está testada. */
+    const desdeAnterior = new Date(agora.getTime() - 2 * dias * 24 * 60 * 60 * 1000);
 
     const sessoes = await prisma.sessaoDeTriagem.findMany({
-      where: { estado: 'CONCLUIDA', concluidaEm: { gte: desde } },
+      where: { estado: 'CONCLUIDA', concluidaEm: { gte: desdeAnterior } },
       select: {
         id: true,
         concluidaEm: true,
@@ -962,8 +970,21 @@ export async function rotasDoPainel(app: FastifyInstance) {
     });
 
     /* A janela é aplicada duas vezes de propósito: na consulta, para não trazer o
-       banco inteiro, e na função pura, que é onde a regra vive e está testada. */
-    return montarIndicadoresDeToxicidade(ocorrencias, sessoes.length, agora, dias);
+       banco inteiro, e na função pura, que é onde a regra vive e está testada.
+     
+       `sessoes` agora cobre os dois períodos, então o denominador de cada um sai
+       daqui — `sessoes.length` inteiro seria o dobro do certo e faria toda taxa
+       da tela cair pela metade. */
+    const sessoesDaAtual = sessoes.filter((s) => (s.concluidaEm ?? agora) >= desde).length;
+    const sessoesDaAnterior = sessoes.length - sessoesDaAtual;
+
+    return montarIndicadoresDeToxicidade(
+      ocorrencias,
+      sessoesDaAtual,
+      agora,
+      dias,
+      sessoesDaAnterior,
+    );
   });
 
   /**
