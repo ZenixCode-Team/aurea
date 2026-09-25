@@ -62,12 +62,47 @@ export interface ToxicidadePorProtocolo {
   readonly amostraSuficiente: boolean;
 }
 
+/** Um dia da janela, com quantas ocorrências caíram nele. */
+export interface PontoDaSerie {
+  /** `AAAA-MM-DD`, no fuso do serviço. */
+  readonly dia: string;
+  readonly ocorrencias: number;
+}
+
+/**
+ * A mesma contagem na janela imediatamente anterior, do mesmo tamanho.
+ *
+ * Existe para a tela poder dizer "23 contra 31 no mês anterior" em vez de "23" —
+ * um número de operação sozinho não diz se a coisa está melhorando ou piorando,
+ * e é essa a pergunta de quem abre um painel de indicadores.
+ *
+ * `comparavel` é o que impede a comparação de mentir: se a janela anterior tem
+ * amostra pequena, ou se o serviço simplesmente não tinha registro naquele
+ * período (sistema recém-implantado), a variação percentual vira um número
+ * enorme e sem sentido. A tela mostra a variação SÓ quando isto é verdadeiro.
+ */
+export interface JanelaAnterior {
+  readonly totalDeSessoes: number;
+  readonly ocorrencias: number;
+  readonly comparavel: boolean;
+}
+
 export interface IndicadoresDeToxicidade {
   readonly diasConsiderados: number;
   readonly totalDeSessoes: number;
   readonly taxas: readonly TaxaDeSintoma[];
   readonly porProtocolo: readonly ToxicidadePorProtocolo[];
   readonly amostraSuficiente: boolean;
+  /**
+   * Uma entrada POR DIA da janela, inclusive os dias com zero.
+   *
+   * Os dias vazios entram de propósito: uma série que só traz os dias com
+   * ocorrência desenha um gráfico sem buraco, e buraco é informação — três dias
+   * seguidos sem nenhum registro num serviço ativo costuma ser falha de coleta,
+   * não ausência de sintoma.
+   */
+  readonly serie: readonly PontoDaSerie[];
+  readonly janelaAnterior: JanelaAnterior;
 }
 
 /**
@@ -91,6 +126,46 @@ function dentroDaJanela(quando: string, hoje: Date, dias: number): boolean {
 }
 
 /**
+ * O dia de uma data, em `AAAA-MM-DD`.
+ *
+ * `toISOString().slice(0,10)` seria uma linha e estaria errado: ele devolve o dia
+ * em UTC, e às 21h de Brasília o dia em UTC já é o seguinte. Num painel que conta
+ * ocorrência por dia, isso joga a noite inteira para a coluna de amanhã. Este
+ * projeto já pagou uma correção por bug de fuso; a data sai dos componentes
+ * locais.
+ */
+function diaDe(data: Date): string {
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+/** Uma entrada por dia da janela, os vazios inclusive. Ver `serie` no contrato. */
+function montarSerie(
+  ocorrencias: readonly OcorrenciaDeSintoma[],
+  hoje: Date,
+  dias: number,
+): PontoDaSerie[] {
+  const contagem = new Map<string, number>();
+  for (const ocorrencia of ocorrencias) {
+    const data = new Date(ocorrencia.quando);
+    if (Number.isNaN(data.getTime())) continue;
+    const dia = diaDe(data);
+    contagem.set(dia, (contagem.get(dia) ?? 0) + 1);
+  }
+
+  /* Do mais antigo para o mais recente: é a direção em que a linha do tempo é
+     lida, e inverter aqui obrigaria toda tela a lembrar de desinverter. */
+  const serie: PontoDaSerie[] = [];
+  for (let atras = dias - 1; atras >= 0; atras--) {
+    const data = new Date(hoje.getTime() - atras * 24 * 60 * 60 * 1000);
+    const dia = diaDe(data);
+    serie.push({ dia, ocorrencias: contagem.get(dia) ?? 0 });
+  }
+  return serie;
+}
+
+/**
  * Monta os indicadores.
  *
  * `totalDeSessoes` é o denominador de TODAS as taxas: quantas sessões concluídas
@@ -102,10 +177,40 @@ export function montarIndicadoresDeToxicidade(
   totalDeSessoes: number,
   hoje: Date = new Date(),
   diasConsiderados = 30,
+  /**
+   * Sessões concluídas na janela IMEDIATAMENTE ANTERIOR, do mesmo tamanho.
+   *
+   * Opcional porque quem chama pode não ter como contar (o espelho sintético não
+   * tem): sem ele a comparação nasce `comparavel: false` e a tela simplesmente
+   * não mostra variação — que é melhor que mostrar uma variação inventada.
+   */
+  totalDeSessoesAnterior?: number,
 ): IndicadoresDeToxicidade {
   const naJanela = ocorrencias.filter(
     (o) => contou(o) && dentroDaJanela(o.quando, hoje, diasConsiderados),
   );
+
+  /* A janela anterior tem o mesmo tamanho e termina onde a atual começa.
+   *
+   * 🔴 A fronteira é EXCLUSIVA no topo, e isso não é detalhe: `dentroDaJanela`
+   * usa `data >= limite && data <= referencia`, com as duas pontas inclusivas.
+   * Reusá-la aqui fazia a ocorrência que cai no instante exato do corte entrar
+   * nas DUAS janelas — contada uma vez como "agora" e outra como "antes", o que
+   * infla a base de comparação e faz a variação apontar para o lado errado.
+   *
+   * O teste de fronteira pegou isso; a primeira versão deste código estava
+   * errada. O instante do corte pertence a quem COMEÇA nele, que é a janela
+   * atual — é a mesma convenção do `>=` de `dentroDaJanela`. */
+  const inicioDaAtual = new Date(hoje.getTime() - diasConsiderados * 24 * 60 * 60 * 1000);
+  const inicioDaAnterior = new Date(
+    inicioDaAtual.getTime() - diasConsiderados * 24 * 60 * 60 * 1000,
+  );
+  const naJanelaAnterior = ocorrencias.filter((o) => {
+    if (!contou(o)) return false;
+    const data = new Date(o.quando);
+    if (Number.isNaN(data.getTime())) return false;
+    return data >= inicioDaAnterior && data < inicioDaAtual;
+  });
 
   const porSintoma = new Map<Sintoma, number>();
   for (const ocorrencia of naJanela) {
@@ -164,5 +269,17 @@ export function montarIndicadoresDeToxicidade(
     taxas,
     porProtocolo,
     amostraSuficiente: totalDeSessoes >= MINIMO_PARA_PERCENTUAL_CONFIAVEL,
+    serie: montarSerie(naJanela, hoje, diasConsiderados),
+    janelaAnterior: {
+      totalDeSessoes: totalDeSessoesAnterior ?? 0,
+      ocorrencias: naJanelaAnterior.length,
+      /* Comparável só quando quem chamou soube contar a janela anterior E ela
+         tem amostra que sustente a conta. Serviço recém-implantado tem zero
+         sessões no mês anterior, e "de 0 para 23" viraria uma variação infinita
+         com cara de descoberta. */
+      comparavel:
+        totalDeSessoesAnterior !== undefined &&
+        totalDeSessoesAnterior >= MINIMO_PARA_PERCENTUAL_CONFIAVEL,
+    },
   };
 }

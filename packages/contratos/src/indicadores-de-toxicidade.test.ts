@@ -178,3 +178,134 @@ describe('montarIndicadoresDeToxicidade', () => {
     expect(indicadores.taxas).toHaveLength(0);
   });
 });
+
+/* ==========================================================================
+   Série por dia e comparação com a janela anterior
+
+   Entraram para a dashboard poder responder "está melhorando ou piorando?", que
+   é a pergunta de quem abre um painel de indicadores e que o agregado sozinho
+   não responde. Tudo aqui é DERIVADO das ocorrências que já existiam — nenhum
+   número novo foi inventado para a tela ficar bonita.
+   ========================================================================== */
+
+describe('série por dia', () => {
+  const HOJE = new Date('2026-09-25T12:00:00-03:00');
+
+  function ocorrenciaEm(quando: string): OcorrenciaDeSintoma {
+    return {
+      sintoma: 'FEBRE',
+      classificacao: 'VERMELHO',
+      protocolo: 'FOLFOX',
+      sessaoId: `s-${quando}`,
+      quando,
+    };
+  }
+
+  it('devolve uma entrada por dia da janela, inclusive os vazios', () => {
+    const r = montarIndicadoresDeToxicidade([ocorrenciaEm('2026-09-25T10:00:00-03:00')], 20, HOJE, 7);
+
+    expect(r.serie).toHaveLength(7);
+    expect(r.serie.filter((p) => p.ocorrencias === 0)).toHaveLength(6);
+  });
+
+  it('vai do mais antigo para o mais recente', () => {
+    const r = montarIndicadoresDeToxicidade([], 20, HOJE, 5);
+    const dias = r.serie.map((p) => p.dia);
+
+    expect(dias).toEqual([...dias].sort());
+    expect(dias.at(-1)).toBe('2026-09-25');
+  });
+
+  it('conta a ocorrência no dia LOCAL, não no dia em UTC', () => {
+    /* 21h em Brasília é meia-noite do dia seguinte em UTC. `toISOString()`
+       jogaria esta ocorrência para 26/09 e a noite inteira do serviço cairia na
+       coluna de amanhã. Este projeto já pagou uma correção por bug de fuso. */
+    /* `hoje` no fim do dia de propósito: com `hoje` ao meio-dia a ocorrência das
+       21h30 cairia fora da janela por ser posterior a ele, e o teste passaria a
+       medir a filtragem em vez do fuso. */
+    const fimDoDia = new Date('2026-09-25T23:00:00-03:00');
+    const r = montarIndicadoresDeToxicidade(
+      [ocorrenciaEm('2026-09-25T21:30:00-03:00')],
+      20,
+      fimDoDia,
+      3,
+    );
+
+    expect(r.serie.find((p) => p.dia === '2026-09-25')?.ocorrencias).toBe(1);
+    expect(r.serie.some((p) => p.dia === '2026-09-26')).toBe(false);
+  });
+});
+
+describe('janela anterior', () => {
+  const HOJE = new Date('2026-09-25T12:00:00-03:00');
+
+  function ocorrenciaEm(quando: string): OcorrenciaDeSintoma {
+    return {
+      sintoma: 'FEBRE',
+      classificacao: 'VERMELHO',
+      protocolo: 'FOLFOX',
+      sessaoId: `s-${quando}`,
+      quando,
+    };
+  }
+
+  it('conta as ocorrências do período imediatamente anterior', () => {
+    const r = montarIndicadoresDeToxicidade(
+      [
+        /* Janela atual: (15/09 12h → 25/09 12h]. Anterior: (05/09 12h → 15/09 12h].
+           As datas ficam no MIOLO de cada intervalo, longe das bordas — teste de
+           contagem que também testa borda falha por dois motivos ao mesmo tempo
+           e não diz qual. A borda tem teste próprio abaixo. */
+        ocorrenciaEm('2026-09-20T10:00:00-03:00'), // dentro da atual
+        ocorrenciaEm('2026-09-10T10:00:00-03:00'), // dentro da anterior
+        ocorrenciaEm('2026-09-08T10:00:00-03:00'), // dentro da anterior
+      ],
+      20,
+      HOJE,
+      10,
+      20,
+    );
+
+    expect(r.taxas[0]?.ocorrencias).toBe(1);
+    expect(r.janelaAnterior.ocorrencias).toBe(2);
+  });
+
+  it('as duas janelas não se sobrepõem nem deixam buraco', () => {
+    /* Escrevi este teste depois de tropeçar na fronteira ao montar o de cima.
+       Uma ocorrência exatamente no instante que separa as duas janelas tem que
+       contar UMA vez, e a atual é quem fica com ela — `dentroDaJanela` usa
+       `>= limite`, então o instante do corte pertence a quem começa nele. */
+    const corte = new Date(HOJE.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const r = montarIndicadoresDeToxicidade(
+      [ocorrenciaEm(corte.toISOString())],
+      20,
+      HOJE,
+      10,
+      20,
+    );
+
+    expect(r.taxas[0]?.ocorrencias ?? 0).toBe(1);
+    expect(r.janelaAnterior.ocorrencias).toBe(0);
+  });
+
+  it('não é comparável quando quem chamou não soube contar a janela anterior', () => {
+    const r = montarIndicadoresDeToxicidade([], 20, HOJE, 30);
+
+    expect(r.janelaAnterior.comparavel).toBe(false);
+  });
+
+  it('não é comparável quando a janela anterior tem amostra pequena', () => {
+    /* Serviço recém-implantado: "de 1 sessão para 40" viraria uma variação com
+       cara de descoberta e sem nenhum significado. */
+    const r = montarIndicadoresDeToxicidade([], 40, HOJE, 30, 1);
+
+    expect(r.janelaAnterior.comparavel).toBe(false);
+  });
+
+  it('é comparável quando os dois lados têm amostra', () => {
+    const r = montarIndicadoresDeToxicidade([], 40, HOJE, 30, 38);
+
+    expect(r.janelaAnterior.comparavel).toBe(true);
+    expect(r.janelaAnterior.totalDeSessoes).toBe(38);
+  });
+});
