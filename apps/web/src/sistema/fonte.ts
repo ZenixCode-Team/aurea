@@ -359,14 +359,45 @@ export async function buscarHistoricoDoPaciente(): Promise<readonly DiaDoHistori
   }));
 }
 
+/**
+ * O formato REAL de `/paciente/solicitacoes-de-contato`, conferido na API rodando:
+ * `{ id, solicitadaEm, atendidaEm, sessaoId, atendida }`.
+ *
+ * 🔴 MESMA CLASSE DO DEFEITO DA FILA DO PAINEL, do lado do paciente. A tela faz
+ * `solicitacoes.find((s) => s.situacao !== 'ATENDIDA')` — e `undefined !== 'ATENDIDA'`
+ * é verdadeiro, então QUALQUER pedido antigo, inclusive um atendido meses atrás,
+ * era tratado como aberto. Em seguida `formatarHora(solicitacaoAberta.criadaEm)`
+ * recebia `undefined` e `Intl.DateTimeFormat().format(new Date(undefined))` lança
+ * `RangeError: Invalid time value`: tela em branco para o paciente.
+ *
+ * A API manda `atendida` como booleano, que é a fonte honesta da situação — daí a
+ * conversão, em vez do literal fixo que a fila do painel pode usar (lá a rota já
+ * filtra `atendidaEm: null`, aqui vem tudo).
+ */
+interface SolicitacaoDoPacienteCruaDaApi {
+  readonly id: string;
+  readonly solicitadaEm: string;
+  readonly atendidaEm: string | null;
+  readonly sessaoId: string | null;
+  readonly atendida: boolean;
+}
+
 export async function buscarSolicitacoesDoPaciente(): Promise<
   readonly SolicitacaoDeContato[]
 > {
   if (!usandoApi) return comAtraso(SOLICITACOES_DO_PACIENTE_SINTETICAS);
-  const pagina = await chamar<PaginaDaApi<SolicitacaoDeContato>>(
+  const pagina = await chamar<PaginaDaApi<SolicitacaoDoPacienteCruaDaApi>>(
     '/paciente/solicitacoes-de-contato',
   );
-  return pagina.itens;
+
+  return pagina.itens.map((item) => ({
+    id: item.id,
+    criadaEm: item.solicitadaEm,
+    situacao: item.atendida ? ('ATENDIDA' as const) : ('ABERTA' as const),
+    atendidaEm: item.atendidaEm,
+    /* A API não guarda o motivo — `SolicitacaoDeContato` não tem a coluna. */
+    motivo: null,
+  }));
 }
 
 export async function pedirContatoComEnfermagem(motivo: string | null): Promise<void> {
