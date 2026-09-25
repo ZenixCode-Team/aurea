@@ -1,7 +1,64 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { juntar } from "@/componentes/sistema/primitivos";
+
+/**
+ * O cabeçalho cede o caminho ao descer e volta ao subir.
+ *
+ * A cápsula é fixa sobre 12.655px de rolagem, e o custo disso aparecia sempre no
+ * mesmo lugar: qualquer texto que passasse pelo topo da janela entrava embaixo
+ * dela. Na seção de contraste, "O que você sentiu em QUE DIA e a data em que
+ * sentiu" ficava com o miolo coberto pela cápsula e pelo "Entrar" — a linha só
+ * era legível se a pessoa parasse a rolagem no ponto certo.
+ *
+ * Esconder só ao DESCER, e não sempre, é o que mantém a promessa do ADR-001: a
+ * porta de entrada continua a dois segundos de distância, porque o gesto que a
+ * traz de volta (subir) é o mesmo gesto de quem está procurando alguma coisa.
+ *
+ * Três detalhes que fazem a diferença entre isso parecer intencional e parecer
+ * um bug:
+ *
+ * 1. LIMIAR DE 6px por evento. Rolagem de trackpad e rolagem por inércia no
+ *    celular chegam em dezenas de eventos de 1-2px; sem o limiar a barra pisca
+ *    entrando e saindo no meio de um gesto só.
+ * 2. ZONA MORTA NO TOPO (240px). Enquanto a hero está à vista o cabeçalho não
+ *    se esconde nunca — é o primeiro contato com a marca, e a cápsula faz parte
+ *    dele.
+ * 3. VOLTA SEM DESFOQUE AO SUBIR MUITO. Nada aqui; o desfoque é constante. O
+ *    que muda é só a posição, porque animar `backdrop-filter` junto com
+ *    `transform` derruba o quadro no Safari.
+ */
+function useCabecalhoQueCede() {
+  const [oculto, setOculto] = useState(false);
+  const ultimoY = useRef(0);
+
+  useEffect(() => {
+    ultimoY.current = window.scrollY;
+
+    function aoRolar() {
+      const y = window.scrollY;
+      const delta = y - ultimoY.current;
+
+      if (Math.abs(delta) < 6) return;
+      ultimoY.current = y;
+
+      /* A zona morta usa `<` e não `<=`: em `y === 240` exato, durante uma
+         rolagem contínua para baixo, a barra já deve estar saindo. */
+      if (y < 240) {
+        setOculto(false);
+        return;
+      }
+      setOculto(delta > 0);
+    }
+
+    window.addEventListener("scroll", aoRolar, { passive: true });
+    return () => window.removeEventListener("scroll", aoRolar);
+  }, []);
+
+  return oculto;
+}
 
 const NAVEGACAO = [
   { href: "#funcionamento", rotulo: "Como funciona" },
@@ -27,8 +84,21 @@ const NAVEGACAO = [
  * antes de item numa fila de cinco, que é o que a barra pede.
  */
 export function Cabecalho() {
+  const oculto = useCabecalhoQueCede();
+
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 py-4 md:py-6">
+    <header
+      /* `-translate-y-[140%]` e não `-100%`: a cápsula tem sombra difusa e, no
+         celular, a tira de seções pendurada embaixo. A 100% a borda inferior da
+         sombra continua visível como um risco cinza no topo da tela. */
+      className={juntar(
+        "pointer-events-none fixed inset-x-0 top-0 z-50 py-4 md:py-6",
+        "transition-transform duration-[var(--tempo-transicao)]",
+        oculto
+          ? "-translate-y-[140%] ease-[var(--ease-partida)]"
+          : "translate-y-0 ease-[var(--ease-interface)]",
+      )}
+    >
       {/* Grade de três colunas com a cápsula na do meio: é o que mantém a navegação
           centrada na PÁGINA, e não centrada no espaço que sobra à esquerda do "Entrar".
           A primeira coluna existe vazia só para isso.
@@ -77,7 +147,7 @@ export function Cabecalho() {
                    contraste cai para ~4.2:1, abaixo do mínimo para texto de 15px.
                    O destaque do hover mudou de cor para fundo, que é o que sobra
                    quando o texto já está no tom mais escuro disponível. */
-                className="rounded-full px-4 py-2 text-[0.9375rem] leading-none text-tinta transition-colors duration-300 hover:bg-white/45"
+                className="rounded-full px-4 py-2 text-[length:var(--texto-interface)] leading-none text-tinta transition-colors duration-300 hover:bg-white/45"
               >
                 {item.rotulo}
               </a>
@@ -94,7 +164,7 @@ export function Cabecalho() {
         <div className="flex justify-end">
           <Link
             href="/entrar"
-            className="pointer-events-auto rounded-full border border-white/50 bg-white/70 px-6 py-2.5 text-[0.9375rem] font-semibold leading-none text-tinta shadow-[var(--sombra-elevada)] backdrop-blur-2xl backdrop-saturate-150 transition-colors duration-300 hover:bg-white/90 lg:px-7 lg:py-3"
+            className="pointer-events-auto rounded-full border border-white/50 bg-white/70 px-6 py-2.5 text-[length:var(--texto-interface)] font-semibold leading-none text-tinta shadow-[var(--sombra-elevada)] backdrop-blur-2xl backdrop-saturate-150 transition-colors duration-300 hover:bg-white/90 lg:px-7 lg:py-3"
           >
             Entrar
           </Link>
