@@ -329,7 +329,7 @@ function ConteudoDaDiferenca() {
                             <div className="flex flex-col gap-1 text-sm">
                               <span>
                                 {ROTULO_DO_OPERADOR[antes.operador] ?? antes.operador}{' '}
-                                <span className="font-mono">{formatarValor(antes.valor, antes.sintoma, antes.campo)}</span>
+                                <span className="font-medium tabular-nums text-[var(--color-texto)]">{formatarValor(antes.valor, antes.sintoma, antes.campo)}</span>
                               </span>
                               <SeloDeRisco situacao={antes.classificacao} />
                               <span className="text-[var(--color-texto-suave)]">{antes.justificativa}</span>
@@ -339,7 +339,7 @@ function ConteudoDaDiferenca() {
                             <div className="flex flex-col gap-1 text-sm">
                               <span>
                                 {ROTULO_DO_OPERADOR[depois.operador] ?? depois.operador}{' '}
-                                <span className="font-mono">{formatarValor(depois.valor, depois.sintoma, depois.campo)}</span>
+                                <span className="font-medium tabular-nums text-[var(--color-texto)]">{formatarValor(depois.valor, depois.sintoma, depois.campo)}</span>
                               </span>
                               <SeloDeRisco situacao={depois.classificacao} />
                               <span className="text-[var(--color-texto-suave)]">{depois.justificativa}</span>
@@ -379,7 +379,7 @@ function SeletorDeConjunto({
         disabled={!conjuntos}
         className={juntar(
           'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)] px-3 py-2.5 text-base',
-          'text-[var(--color-texto)] transition-colors duration-150',
+          'text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
           'border-[var(--color-borda-forte)] focus:border-[var(--color-texto-suave)]',
         )}
       >
