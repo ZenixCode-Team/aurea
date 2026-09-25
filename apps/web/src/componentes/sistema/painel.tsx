@@ -14,7 +14,8 @@
  */
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { Children, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { juntar } from './primitivos';
 
 /* ==========================================================================
@@ -82,7 +83,7 @@ export function CabecalhoDePainel({
       {trilha && <Trilha passos={trilha} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <h1 className="titulo text-[2.125rem] leading-[1.05] text-[var(--color-texto)]">
+          <h1 className="titulo text-[length:var(--texto-pagina)] leading-[1.05] text-[var(--color-texto)]">
             {titulo}
           </h1>
           {descricao && (
@@ -102,6 +103,15 @@ export function CabecalhoDePainel({
    ========================================================================== */
 
 /**
+ * O formato da fileira, do contêiner para os cartões.
+ *
+ * `malha` é o padrão porque é o que as telas existentes esperam: quem não
+ * envolve os cartões numa `LinhaDeIndicadores` em modo separado continua com a
+ * moldura de filetes, sem mudar nada.
+ */
+const FormaDaFileira = createContext<'malha' | 'separado'>('malha');
+
+/**
  * A grade de indicadores — malha contínua de filete, não cartões soltos.
  *
  * Os números dividem uma moldura só e são separados por 1px, do jeito da ref. A
@@ -117,6 +127,7 @@ export function CabecalhoDePainel({
 export function LinhaDeIndicadores({
   children,
   colunas = 'painel',
+  forma = 'malha',
 }: {
   children: ReactNode;
   /**
@@ -126,24 +137,66 @@ export function LinhaDeIndicadores({
    * empurra o check-in para fora da tela.
    */
   colunas?: 'painel' | 'tres';
+  /**
+   * `malha` — uma moldura só, dividida por filetes. Serve a números que são
+   * FACES DO MESMO RECORTE: as seis faixas da escala no plantão são seis
+   * leituras da mesma fila, e cartão isolado as leria como seis assuntos.
+   *
+   * `separado` — um cartão por número, com respiro entre eles. Serve a números
+   * INDEPENDENTES, que é o caso das telas de indicadores: sessões na janela,
+   * sintomas acima do limiar e protocolos com registro não são recortes um do
+   * outro.
+   */
+  forma?: 'malha' | 'separado';
 }) {
+  /* A grade segue a QUANTIDADE de indicadores, não um número fixo.
+   *
+   * 🔴 O que acontecia antes: `lg:grid-cols-4` valia sempre, e onze telas do
+   * sistema põem dois ou três números na malha. O resultado era uma ou duas
+   * CÉLULAS BRANCAS VAZIAS na direita — em `/painel/toxicidade`, em todas as
+   * telas de cadastro, em `/admin/protocolos`, em `/painel/conta`. Um retângulo
+   * em branco no topo da página é a coisa que mais faz um painel parecer
+   * inacabado, e estava em metade do sistema.
+   *
+   * O erro de origem é conceitual: a malha foi desenhada como "quatro colunas"
+   * quando o que ela é, de fato, é "uma moldura dividida entre os números que
+   * existirem". Contar os filhos é o que faz ela ser isso.
+   *
+   * `Children.count` e não `Children.toArray().length`: contar é o que
+   * precisamos, e `toArray` alocaria a lista inteira só para pegar o tamanho.
+   */
+  const quantos = Children.count(children);
+
+  const grade =
+    colunas === 'tres'
+      ? 'grid-cols-3'
+      : quantos <= 2
+        ? 'grid-cols-2'
+        : quantos === 3
+          ? 'grid-cols-1 sm:grid-cols-3'
+          : 'grid-cols-2 lg:grid-cols-4';
+
+  if (forma === 'separado') {
+    return (
+      <FormaDaFileira.Provider value="separado">
+        <div className={juntar('grid gap-4', grade, colunas === 'painel' && 'mb-6')}>
+          {children}
+        </div>
+      </FormaDaFileira.Provider>
+    );
+  }
+
   return (
     <div
       className={juntar(
-        'overflow-hidden rounded-[var(--radius-amplo)] border border-[var(--color-borda)]',
-        'bg-[var(--color-superficie-alta)] shadow-[var(--sombra-cartao)]',
+        'superficie overflow-hidden',
         /* A margem é do recorte do painel, onde as telas empilham blocos sem
            contêiner com `gap`. O app do paciente usa coluna com `gap`, e margem
            aqui somaria com ela. */
         colunas === 'painel' && 'mb-6',
       )}
     >
-      <div
-        className={juntar(
-          '-mr-px -mb-px grid',
-          colunas === 'tres' ? 'grid-cols-3' : 'grid-cols-2 lg:grid-cols-4',
-        )}
-      >
+      <div className={juntar('-mr-px -mb-px grid', grade)}>
         {children}
       </div>
     </div>
@@ -171,6 +224,10 @@ export function CartaoDeIndicador({
   formato = 'medida',
   selecionado = false,
   aoClicar,
+  variacao = null,
+  destaque = false,
+  href,
+  rotuloDoLink,
 }: {
   rotulo: string;
   valor: number | string;
@@ -191,6 +248,43 @@ export function CartaoDeIndicador({
   formato?: 'medida' | 'texto';
   selecionado?: boolean;
   aoClicar?(): void;
+  /**
+   * A variação contra o período anterior, no formato da referência de dashboard
+   * ("Increased from last month").
+   *
+   * `null` some com a linha inteira, e isso é regra e não conveniência: o motor
+   * só devolve comparação quando os dois lados têm amostra que a sustente
+   * (`janelaAnterior.comparavel`). Serviço recém-implantado tem zero sessões no
+   * mês passado, e "+2300%" teria cara de descoberta sem significar nada.
+   *
+   * SEM SETA E SEM COR, ao contrário da referência. Duas razões, e a segunda é
+   * mais funda que a primeira: verde é faixa clínica (lei inviolável 1), e
+   * "subiu" não é bom nem ruim neste produto — mais sintomas acima do limiar
+   * pode ser piora do serviço OU melhora da coleta. Quem lê o painel decide; a
+   * tela informa.
+   */
+  variacao?: { percentual: number; rotulo: string } | null;
+  /**
+   * Preenchimento de acento, como o primeiro cartão da referência.
+   *
+   * Azul institucional e não o verde de lá: na referência o verde é a marca,
+   * aqui ele é a faixa "está tudo bem" da escala de triagem. Mesmo papel, mesma
+   * presença, cor que não mente.
+   *
+   * UM por tela. Dois cartões em destaque é o mesmo que nenhum.
+   */
+  destaque?: boolean;
+  /**
+   * O destino da seta no canto superior direito — a assinatura da referência de
+   * dashboard.
+   *
+   * Ela não é enfeite: é a promessa de que o número leva a algum lugar onde ele
+   * é detalhado. Cartão com seta que não navega é promessa quebrada, então a
+   * seta só existe quando há `href`.
+   */
+  href?: string;
+  /** O texto que o leitor de tela anuncia no lugar da seta. */
+  rotuloDoLink?: string;
 }) {
   const corDoValor = {
     neutro: 'text-[var(--color-texto)]',
@@ -202,34 +296,148 @@ export function CartaoDeIndicador({
 
   const estiloDoValor =
     formato === 'medida'
-      ? 'text-[2.25rem] font-semibold leading-none tracking-[-0.02em] tabular-nums'
-      : 'text-[1.125rem] font-medium leading-snug tracking-[-0.01em] break-words';
+      ? 'text-[length:var(--texto-numero)] font-semibold leading-none tracking-[-0.02em] tabular-nums'
+      : 'text-[length:var(--texto-sub)] font-medium leading-snug tracking-[-0.01em] break-words';
+
+  /**
+   * Zero recua.
+   *
+   * Um `0` em tinta cheia tem o mesmo peso visual de um `26` — a fileira inteira
+   * grita junto e o olho não tem para onde ir primeiro. Na captura do plantão,
+   * "Vermelho 0 · Amarelo 0 · Sem classificação 0" disputava atenção de igual
+   * para igual com os dois números que tinham conteúdo de verdade.
+   *
+   * Ausência é informação, mas é informação DE FUNDO: a enfermeira precisa saber
+   * que não há vermelho hoje, e não precisa que isso brigue com os 26 que estão
+   * esperando. Recuar o zero é o que faz a fileira ter uma primeira leitura.
+   *
+   * Vale só em `medida`. Em `texto` não existe zero — existe nome, e nome nunca
+   * é ausência.
+   */
+  const forma = useContext(FormaDaFileira);
+
+  const ehZero = formato === 'medida' && (valor === 0 || valor === '0');
 
   const conteudo = (
     <>
-      <span className="text-sm font-medium text-[var(--color-texto-suave)]">{rotulo}</span>
+      <span
+        className={juntar(
+          'text-[length:var(--texto-corpo)] font-medium',
+          href && 'pr-9',
+          destaque ? 'text-[var(--color-creme)]/75' : 'text-[var(--color-texto-suave)]',
+        )}
+      >
+        {rotulo}
+      </span>
+
+      {href && (
+        /* A seta é um LINK de verdade, não um ícone decorativo sobre um cartão
+           clicável: quem navega por teclado precisa alcançá-la, e quem usa
+           leitor de tela precisa ouvir para onde ela vai. O `rotuloDoLink` diz
+           isso por extenso — "seta" não é destino. */
+        <Link
+          href={href}
+          aria-label={rotuloDoLink ?? `Abrir ${rotulo}`}
+          className={juntar(
+            'absolute top-4 right-4 flex h-7 w-7 items-center justify-center rounded-full',
+            'transition-[background-color,transform] duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+            'hover:-translate-y-px',
+            destaque
+              ? 'bg-[var(--color-creme)]/12 text-[var(--color-creme)] hover:bg-[var(--color-creme)]/22'
+              : 'bg-[var(--color-superficie-baixa)] text-[var(--color-texto-suave)] hover:bg-[var(--color-creme-fundo)] hover:text-[var(--color-texto)]',
+          )}
+        >
+          <span aria-hidden className="text-[length:var(--texto-mini)] leading-none">
+            ↗
+          </span>
+        </Link>
+      )}
       {/* `mt-auto` ancora todos os valores na base do cartao. Sem isso, um rotulo que
           quebra em duas linhas empurra o valor para baixo e a fileira inteira perde a
           linha de leitura: foi o que "Aguardam validacao clinica" fez com os tres
           cartoes ao lado dele. */}
-      <span className={juntar('mt-auto block pt-3', estiloDoValor, corDoValor)}>{valor}</span>
-      <span className="mt-3 block text-xs text-[var(--color-texto-fraco)]">
-        {apoio ?? ' '}
+      <span
+        className={juntar(
+          'mt-auto block pt-3',
+          estiloDoValor,
+          destaque
+            ? 'text-[var(--color-creme)]'
+            : ehZero
+              ? 'text-[var(--color-texto-fraco)]'
+              : corDoValor,
+        )}
+      >
+        {valor}
       </span>
+      {/* A variação toma o lugar do apoio quando existe: as duas linhas ocupam o
+          mesmo posto, e mostrar as duas empilharia dois textos miúdos embaixo do
+          número — que é o que faz cartão de indicador virar bula. */}
+      {variacao ? (
+        <span
+          className={juntar(
+            'mt-3 flex items-baseline gap-1.5 text-[length:var(--texto-mini)]',
+            destaque ? 'text-[var(--color-creme)]/70' : 'text-[var(--color-texto-fraco)]',
+          )}
+        >
+          <span className="font-mono font-medium tabular-nums">
+            {variacao.percentual > 0 ? '+' : ''}
+            {variacao.percentual}%
+          </span>
+          <span className="min-w-0 truncate">{variacao.rotulo}</span>
+        </span>
+      ) : (
+        <span
+          className={juntar(
+            'mt-3 block text-[length:var(--texto-mini)]',
+            destaque ? 'text-[var(--color-creme)]/70' : 'text-[var(--color-texto-fraco)]',
+          )}
+        >
+          {apoio ?? ' '}
+        </span>
+      )}
     </>
   );
 
-  const estilo = juntar(
-    'flex h-full flex-col border-r border-b border-[var(--color-borda)] px-5 py-5 text-left',
-    'transition-colors duration-150',
-    selecionado ? 'bg-[var(--color-superficie-baixa)]' : 'bg-[var(--color-superficie-alta)]',
-    aoClicar && !selecionado && 'hover:bg-[var(--color-superficie-baixa)]',
+  /* Em modo separado o cartão carrega a própria superfície; na malha ele é uma
+     célula e quem desenha a moldura é o contêiner. A mesma peça serve os dois
+     porque o que muda é o chassi, não o conteúdo. */
+  const estiloSeparado = juntar(
+    'relative flex h-full flex-col rounded-[var(--radius-amplo)] px-5 py-5 text-left',
+    destaque
+      ? 'bg-[linear-gradient(145deg,#1d445d,#0e2739)] shadow-[inset_0_1px_0_rgba(180,214,240,0.16),0_2px_6px_-1px_rgba(9,29,42,0.3),0_12px_28px_-8px_rgba(9,29,42,0.35)]'
+      : 'superficie-viva',
   );
 
-  if (!aoClicar) return <div className={estilo}>{conteudo}</div>;
+  const estilo = juntar(
+    'relative flex h-full flex-col border-r border-b border-[var(--color-borda)] px-5 py-5 text-left',
+    'transition-[background-color] duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+    selecionado ? 'bg-[var(--color-superficie-baixa)]' : 'bg-[var(--color-superficie-alta)]',
+    aoClicar && !selecionado && 'hover:bg-[var(--color-superficie-baixa)]',
+    /* A célula escolhida ganha um filete de tinta no topo, além do fundo.
+       Fundo sozinho não bastava: a diferença entre `#ffffff` e `#f4f1e2` é de
+       3% de luminância, e num monitor de plantão com brilho baixo — ou para
+       quem enxerga cor de outro jeito — o filtro ativo simplesmente não
+       aparecia. O filete é forma, e forma não depende de calibragem de tela. */
+    selecionado &&
+      'before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-[var(--color-texto)]',
+  );
+
+  /* O chassi vem do CONTEXTO, e não de uma prop repassada em cada chamada.
+   
+     A alternativa seria cada tela passar `forma` aos seus quatro cartões: quatro
+     oportunidades de esquecer um e ficar com uma célula de malha solta no meio
+     de cartões separados. Com contexto, quem escolhe o formato é quem já decide
+     o layout — o contêiner — e o cartão obedece sem que a tela precise saber.
+   
+     A tentativa anterior renderizava os DOIS chassis e escondia um por CSS. Era
+     pior que feio: duplicava o nó no DOM, e o leitor de tela anunciava dois
+     botões onde existe um controle. */
+  const classes = forma === 'separado' ? estiloSeparado : estilo;
+
+  if (!aoClicar) return <div className={classes}>{conteudo}</div>;
 
   return (
-    <button type="button" aria-pressed={selecionado} onClick={aoClicar} className={estilo}>
+    <button type="button" aria-pressed={selecionado} onClick={aoClicar} className={classes}>
       {conteudo}
     </button>
   );
@@ -281,7 +489,7 @@ export function Bloco({
                 da sans já dá a hierarquia que este nível precisa. */}
             <div className="flex flex-wrap items-center gap-2">
               {titulo && (
-                <h2 className="text-[1.0625rem] font-semibold tracking-[-0.01em] text-[var(--color-texto)]">
+                <h2 className="text-[length:var(--texto-leitura)] font-semibold tracking-[-0.01em] text-[var(--color-texto)]">
                   {titulo}
                 </h2>
               )}
@@ -400,7 +608,7 @@ export function BarrasDeVolume({
                   )}
                 </div>
               </div>
-              <span className="w-full truncate pt-2 text-center font-mono text-[0.625rem] text-[var(--color-texto-fraco)]">
+              <span className="w-full truncate pt-2 text-center font-mono text-[length:var(--texto-nano)] text-[var(--color-texto-fraco)]">
                 {coluna.rotulo}
               </span>
             </div>
@@ -456,7 +664,7 @@ export function FiltroEmPilula({
       onClick={aoClicar}
       className={juntar(
         'inline-flex items-center gap-2 rounded-[var(--radius-pilula)] border px-3.5 py-1.5 text-sm',
-        'transition-colors duration-150',
+        'transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
         ativo
           ? 'border-[var(--color-superficie-invertida)] bg-[var(--color-superficie-invertida)] text-[var(--color-texto-invertido)]'
           : 'border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)] text-[var(--color-texto-suave)] hover:bg-[var(--color-superficie-baixa)] hover:text-[var(--color-texto)]',
@@ -513,7 +721,27 @@ export function BarraDeProgresso({
         className="h-2 w-full overflow-hidden rounded-[var(--radius-pilula)] bg-[var(--color-superficie-baixa)]"
       >
         <div
-          className="h-full rounded-[var(--radius-pilula)] bg-[var(--color-sage)] transition-[width] duration-300 ease-[var(--ease-saida)]"
+          /* 🔴 Era `--color-sage`, e isso era quebra de lei clínica.
+
+             `globals.css` declara, em maiúsculas, que SAGE É COR CLÍNICA: é a
+             faixa "está tudo bem" da escala de triagem. Esta barra é usada no
+             app do paciente (tela Hoje, "até a próxima sessão prevista"), e ali
+             a pessoa via uma barra VERDE enchendo — no produto em que verde
+             significa exatamente "seu quadro está tranquilo".
+
+             Duas leis de uma vez: a 1, porque progresso de dias não é
+             classificação e portanto não pode usar cor da escala; e a 2, porque
+             nenhum token de risco pode aparecer no app do paciente.
+
+             `conformidade.mjs` não pegava: ele procura `--color-risco-` nos
+             arquivos sob `src/app/app/`, e aqui a cor era `--color-sage` escrita
+             num componente COMPARTILHADO. A lei nova fechou esse vão.
+
+             Azul profundo no lugar. É a cor institucional da marca, e ela existe
+             justamente por isto: o fundo da marca era verde e foi trocado para
+             azul porque "campo de marca não pode dividir família com sinal de
+             risco". Progresso é mobília, e mobília usa a cor da marca. */
+          className="h-full rounded-[var(--radius-pilula)] bg-[var(--color-azul-profundo)] transition-[width] duration-[var(--tempo-transicao)] ease-[var(--ease-saida)]"
           style={{ width: `${proporcao * 100}%` }}
         />
       </div>
@@ -532,6 +760,16 @@ export interface SecaoDeNavegacao {
     readonly rotulo: string;
     /** Glifo do conjunto abaixo. Ícone é âncora de memória, não enfeite. */
     readonly icone?: keyof typeof ICONES;
+    /**
+     * Contador à direita do item, como o "12+" da referência.
+     *
+     * Serve a item que acumula pendência — solicitações de contato sem resposta,
+     * intervenções em aberto. Não serve a item que só navega: número ao lado de
+     * "Conta" não significa nada e ensina a ignorar os que significam.
+     *
+     * Zero ou ausente some com a pílula. Ver o render.
+     */
+    readonly contador?: number;
   }[];
 }
 
@@ -544,6 +782,10 @@ export interface SecaoDeNavegacao {
  * desenhado junto em vez de colhido de lugares diferentes.
  */
 const ICONES = {
+  /* Círculo mais cabo, no mesmo traço e na mesma caixa de 20 dos outros: a lupa
+     de conjunto diferente aparece na hora ao lado deles, porque a espessura e o
+     raio do cabo não batem. */
+  lupa: 'M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM13.5 13.5 17 17',
   pacientes: 'M3 17.5c0-2.5 2.7-4 6-4s6 1.5 6 4M9 10.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
   contato: 'M4 5.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.5V7A1.5 1.5 0 0 1 4 5.5Z',
   conta: 'M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3.5 17c0-2.8 2.9-4.5 6.5-4.5s6.5 1.7 6.5 4.5',
@@ -649,7 +891,13 @@ export function BarraLateral({
             {secao.titulo && (
               /* Rótulo de seção em caixa normal, como na ref. Versalete com
                  espacejamento largo competia com os próprios itens da lista. */
-              <p className="mb-1.5 px-3 text-sm font-medium text-[var(--color-texto-fraco)]">
+              /* Versalete espaçado, como o "MENU" e o "GENERAL" da referência.
+                 O comentário anterior dizia que caixa alta competia com os itens
+                 — competia porque estava no mesmo corpo deles. Em 11px com
+                 entreletra larga ela faz o contrário: vira etiqueta de gaveta,
+                 some da leitura corrida e só aparece quando o olho procura
+                 seção. */
+              <p className="rotulo mb-2 px-3 text-[var(--color-texto-fraco)]">
                 {secao.titulo}
               </p>
             )}
@@ -662,20 +910,43 @@ export function BarraLateral({
                       href={item.href}
                       aria-current={ativo ? 'page' : undefined}
                       className={juntar(
-                        'flex items-center gap-3 rounded-[0.625rem] px-3 py-2 text-[0.9375rem]',
-                        'transition-colors duration-150',
+                        'flex items-center gap-3 rounded-[0.625rem] px-3 py-2 text-[length:var(--texto-interface)]',
+                        'transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
                         /* Estado ativo como bloco preenchido, e não como cartão branco
                            com sombra: a barra agora é a mesma superfície do conteúdo, e
                            branco sobre branco não marcava nada. O preenchimento é tinta
                            a 6% — presente sem virar o objeto mais escuro da tela, que
                            num painel clínico precisa ser o paciente em risco. */
+                        'relative',
+                        /* Barra de acento à esquerda do item ativo, como na
+                           referência. O preenchimento sozinho é tinta a 6% — some
+                           em monitor de plantão com brilho baixo, e some de vez
+                           para quem enxerga contraste de outro jeito. A barra é
+                           FORMA, e forma não depende de calibragem de tela.
+                        
+                           Ela é o único lugar da mobília onde o azul da marca
+                           aparece cheio: navegação é mobília e não pode usar a
+                           escala clínica (ADR-004), mas precisa de um acento, e o
+                           azul institucional existe exatamente para esse papel. */
                         ativo
-                          ? 'bg-[var(--color-nav-ativo)] font-medium text-[var(--color-texto)]'
+                          ? [
+                              'bg-[var(--color-nav-ativo)] font-medium text-[var(--color-texto)]',
+                              'before:absolute before:top-1.5 before:bottom-1.5 before:-left-3',
+                              'before:w-[3px] before:rounded-r-full before:bg-[var(--color-azul-profundo)]',
+                            ].join(' ')
                           : 'text-[var(--color-texto-suave)] hover:bg-[var(--color-nav-hover)] hover:text-[var(--color-texto)]',
                       )}
                     >
                       {item.icone && <Icone nome={item.icone} />}
-                      <span className="truncate">{item.rotulo}</span>
+                      <span className="min-w-0 flex-1 truncate">{item.rotulo}</span>
+                      {/* O contador do item, como o "12+" do Tasks na referência.
+                          Só aparece com valor: contador zerado ao lado de um item
+                          é ruído que ensina a ignorar contador. */}
+                      {item.contador != null && item.contador > 0 && (
+                        <span className="shrink-0 rounded-full bg-[var(--color-superficie-baixa)] px-1.5 py-0.5 font-mono text-[length:var(--texto-nano)] font-medium tabular-nums text-[var(--color-texto-suave)]">
+                          {item.contador > 99 ? '99+' : item.contador}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -754,12 +1025,76 @@ export function BarraDoTopo({
       {atual && (
         <div className="flex min-w-0 items-center gap-2.5 text-[var(--color-texto)]">
           {atual.icone && <Icone nome={atual.icone} />}
-          <span className="truncate text-[0.9375rem] font-medium">{atual.rotulo}</span>
+          <span className="truncate text-[length:var(--texto-interface)] font-medium">{atual.rotulo}</span>
         </div>
       )}
 
+      {/* A busca do topo, como na referência.
+
+          NÃO É UM CAMPO DE TEXTO. É um botão com CARA de campo, e a diferença é
+          funcional: campo no cabeçalho de painel rouba o foco do teclado sem
+          querer — a enfermagem opera no teclado e digita muito —, e um campo
+          que filtra "alguma coisa em algum lugar" precisa de uma tela de
+          resultado que este produto ainda não tem.
+
+          O botão leva à lista de pacientes, onde a busca EXISTE e funciona. É a
+          promessa que dá para cumprir hoje; quando houver busca global, o
+          destino muda e o botão continua o mesmo.
+
+          O atalho é ⌘K por convenção — é o que Linear, Raycast e Notion usam, e
+          o dedo de quem trabalha em painel já vai nele sozinho. */}
+      <BuscaDoTopo />
+
       {acoes && <div className="ml-auto flex items-center gap-2">{acoes}</div>}
     </header>
+  );
+}
+
+/**
+ * O campo de busca do cabeçalho.
+ *
+ * Registra ⌘K / Ctrl+K na janela e navega. O `preventDefault` é necessário:
+ * ⌘K é "abrir link" em alguns navegadores e o padrão dispararia junto.
+ */
+function BuscaDoTopo() {
+  const router = useRouter();
+  const DESTINO = '/painel/pacientes';
+
+  useEffect(() => {
+    function aoTeclar(evento: KeyboardEvent) {
+      if (evento.key !== 'k' && evento.key !== 'K') return;
+      if (!evento.metaKey && !evento.ctrlKey) return;
+      evento.preventDefault();
+      router.push(DESTINO);
+    }
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [router]);
+
+  return (
+    <Link
+      href={DESTINO}
+      /* `ml-auto` aqui e não no bloco de ações: a busca é o primeiro elemento
+         da direita, e empurrar a partir dela mantém os dois grupos juntos. */
+      className={juntar(
+        'ml-auto hidden items-center gap-2.5 rounded-[var(--radius-pilula)] py-2 pr-2 pl-3.5 md:flex',
+        'bg-[var(--color-superficie-baixa)] text-[var(--color-texto-fraco)]',
+        'shadow-[inset_0_0_0_1px_rgba(20,32,26,0.08)]',
+        'transition-[background-color,box-shadow,color] duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+        'hover:text-[var(--color-texto-suave)] hover:shadow-[inset_0_0_0_1px_rgba(20,32,26,0.18)]',
+      )}
+    >
+      <Icone nome="lupa" />
+      <span className="text-[length:var(--texto-corpo)]">Buscar paciente</span>
+      {/* A tecla desenhada como tecla: moldura, fundo próprio, mono. Escrita
+          como texto corrido ela lê como parte da frase. */}
+      <kbd
+        aria-hidden
+        className="ml-6 rounded-[0.375rem] bg-[var(--color-superficie-alta)] px-1.5 py-0.5 font-mono text-[length:var(--texto-nano)] text-[var(--color-texto-fraco)] shadow-[inset_0_0_0_1px_rgba(20,32,26,0.1)]"
+      >
+        ⌘K
+      </kbd>
+    </Link>
   );
 }
 
@@ -884,6 +1219,190 @@ export function ShellDePainel({
         </main>
         {barraInferior ? <div className="lg:hidden">{barraInferior}</div> : null}
       </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   Gráfico de barras por categoria — a peça "Project Analytics" da referência
+   ========================================================================== */
+
+/**
+ * Barras verticais com rótulo embaixo, alternando cheia e hachurada.
+ *
+ * A ALTERNÂNCIA NÃO É ENFEITE. Na referência ela distingue visualmente os dias
+ * medidos dos dias sem dado, e aqui ela carrega o mesmo tipo de significado:
+ * `destacada` marca a barra que o olho deve pegar primeiro. O resto vem
+ * hachurado, que lê como presente-mas-secundário — a mesma linguagem que o
+ * DC-001 já usa para "sem resposta" na escala, onde hachura significa pendente
+ * e nunca "zero".
+ *
+ * A cor sai de `CORES_DE_DADO` (ADR-005), nunca da escala de risco: isto é
+ * volume de operação, não classificação de paciente.
+ *
+ * A altura mínima de 2px existe para categoria com valor zero: barra de altura
+ * zero some, e sumir é diferente de valer zero — quem varre o gráfico precisa
+ * ver que a categoria foi medida e deu nada.
+ */
+export function BarrasPorCategoria({
+  itens,
+  altura = 'h-40',
+}: {
+  itens: readonly {
+    rotulo: string;
+    rotuloCurto: string;
+    valor: number;
+    destacada?: boolean;
+  }[];
+  altura?: string;
+}) {
+  const maior = Math.max(1, ...itens.map((i) => i.valor));
+
+  return (
+    <div>
+      <div className={juntar('flex items-end gap-2', altura)}>
+        {itens.map((item, indice) => {
+          const cor = CORES_DE_DADO[indice % CORES_DE_DADO.length];
+          const proporcao = item.valor / maior;
+
+          return (
+            /* `h-full` é obrigatório, não zelo.
+
+               A altura da barra é percentual, e percentual resolve contra a
+               altura do PAI. Sem `h-full` esta coluna tem altura automática —
+               ou seja, a altura do próprio conteúdo — e `height: 60%` de `auto`
+               é indefinido: o navegador cai no `max(2px, …)` e TODA barra vira
+               um fio de dois pixels. Foi exatamente o que aconteceu: o gráfico
+               desenhou cinco fios e nenhuma barra. */
+            <div key={item.rotulo} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+              {/* O valor mora ACIMA da barra, não dentro.
+
+                  Dentro ele some na barra curta e some de novo na barra escura;
+                  acima ele sempre lê, e a coluna de números fica reta porque
+                  todas as barras terminam na mesma base. */}
+              <span className="mb-1.5 text-center font-mono text-[length:var(--texto-mini)] tabular-nums text-[var(--color-texto-suave)]">
+                {item.valor}
+              </span>
+              <div
+                title={`${item.rotulo}: ${item.valor}`}
+                className="w-full shrink-0 rounded-t-[var(--radius-sistema)] transition-[height] duration-[var(--tempo-transicao)] ease-[var(--ease-interface)]"
+                style={{
+                  /* A proporção é da altura ÚTIL — o que sobra depois da linha
+                     do número, que ocupa lugar fixo no topo da coluna. Sem
+                     descontar, a barra do maior valor empurraria o próprio
+                     rótulo para fora do quadro. */
+                  height: `max(2px, calc(${Math.round(proporcao * 100)}% - 1.5rem))`,
+                  backgroundColor: item.destacada ? cor : 'transparent',
+                  backgroundImage: item.destacada
+                    ? undefined
+                    : `repeating-linear-gradient(135deg, ${cor}40 0 4px, transparent 4px 8px)`,
+                  boxShadow: item.destacada ? undefined : `inset 0 0 0 1px ${cor}33`,
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 flex gap-2 border-t border-[var(--color-borda)] pt-2">
+        {itens.map((item) => (
+          <span
+            key={item.rotulo}
+            title={item.rotulo}
+            className="min-w-0 flex-1 truncate text-center text-[length:var(--texto-mini)] text-[var(--color-texto-fraco)]"
+          >
+            {item.rotuloCurto}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   Medidor em arco — a peça "Project Progress" da referência
+   ========================================================================== */
+
+/**
+ * Um arco de 240° com o percentual no meio.
+ *
+ * Arco e não círculo fechado: o círculo fechado lê como fatia de pizza, e pizza
+ * de duas fatias é o gráfico mais criticado que existe. O arco aberto lê como
+ * medidor — vai de um mínimo a um máximo — que é o que este número é.
+ *
+ * Desenhado em SVG com `stroke-dasharray`, sem biblioteca. A landing já carrega
+ * GSAP e Framer Motion; puxar uma biblioteca de gráfico para desenhar UM arco
+ * acrescentaria peso ao pacote do sistema, que é o lado do produto usado todo
+ * dia num navegador de plantão.
+ *
+ * A cor é `--color-dado-2` (petróleo, 185°) e não a escala de risco: é proporção
+ * de operação, não classificação.
+ */
+export function MedidorEmArco({
+  percentual,
+  rotulo,
+  apoio,
+}: {
+  /** 0 a 100. Valores fora da faixa são grampeados. */
+  percentual: number;
+  rotulo: string;
+  apoio?: string;
+}) {
+  const valor = Math.max(0, Math.min(100, Math.round(percentual)));
+
+  /* Raio 42 num quadro 100×100 com traço de 12: sobra 10 de folga para o traço
+     não ser cortado pela borda do `viewBox`. */
+  const RAIO = 42;
+  const VOLTA = 2 * Math.PI * RAIO;
+  /* 240° dos 360° da volta. O arco começa em 150° para ficar simétrico. */
+  const ARCO = VOLTA * (240 / 360);
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="relative w-full max-w-[13rem]">
+        <svg viewBox="0 0 100 100" className="w-full" role="img" aria-label={`${rotulo}: ${valor}%`}>
+          <g transform="rotate(150 50 50)">
+            <circle
+              cx="50"
+              cy="50"
+              r={RAIO}
+              fill="none"
+              stroke="var(--color-superficie-baixa)"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={`${ARCO} ${VOLTA}`}
+            />
+            <circle
+              cx="50"
+              cy="50"
+              r={RAIO}
+              fill="none"
+              stroke="var(--color-dado-2)"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={`${(ARCO * valor) / 100} ${VOLTA}`}
+              style={{ transition: 'stroke-dasharray var(--tempo-cena) var(--ease-interface)' }}
+            />
+          </g>
+        </svg>
+
+        {/* O número no miolo do arco, não embaixo dele: é o que o arco mede, e
+            separá-los faria o olho ler duas peças. */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center pt-2">
+          <span className="font-mono text-[length:var(--texto-numero)] font-semibold leading-none tabular-nums text-[var(--color-texto)]">
+            {valor}%
+          </span>
+          <span className="mt-1.5 text-[length:var(--texto-mini)] text-[var(--color-texto-suave)]">
+            {rotulo}
+          </span>
+        </div>
+      </div>
+
+      {apoio && (
+        <p className="mt-1 text-center text-[length:var(--texto-mini)] leading-relaxed text-[var(--color-texto-fraco)]">
+          {apoio}
+        </p>
+      )}
     </div>
   );
 }
