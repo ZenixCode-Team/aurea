@@ -16,7 +16,14 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { GradienteAnimado } from '@/components/gradiente-animado';
+import {
+  BarrasPorCategoria,
+  Bloco,
+  CabecalhoDePainel,
+  CartaoDeIndicador,
+  LinhaDeIndicadores,
+  MedidorEmArco,
+} from '@/componentes/sistema/painel';
 import {
   Aviso,
   Carregando,
@@ -129,6 +136,35 @@ export default function PaginaDePacientesDoDia() {
   }, [dados, filtro]);
 
   /** A fila dos prints: três grupos, cada um mantendo a ordem que a API definiu. */
+  /* As faixas de silêncio como série do gráfico.
+
+     A ordem é cronológica e não por tamanho: o eixo é TEMPO, e ordenar por
+     quantidade embaralharia "1 dia" com "1 semana" e destruiria a leitura de
+     progressão que é o assunto da peça.
+
+     A faixa destacada é "1 dia" — a única em que um telefonema hoje ainda muda
+     o desfecho. As outras vêm hachuradas, que é a linguagem que o DC-001 já usa
+     para pendência. */
+  const faixasDeSilencio = useMemo(() => {
+    if (!dados) return [];
+    const r = resumoDoSilencioDe(dados);
+    return [
+      { rotulo: '1 dia sem responder', rotuloCurto: '1d', valor: r.umDia, destacada: true },
+      { rotulo: '2 dias sem responder', rotuloCurto: '2d', valor: r.doisDias },
+      { rotulo: '3 dias sem responder', rotuloCurto: '3d', valor: r.tresDias },
+      { rotulo: '1 semana ou mais', rotuloCurto: '1sem+', valor: r.umaSemana },
+      { rotulo: 'Nunca respondeu', rotuloCurto: 'nunca', valor: r.nuncaRespondeu },
+    ];
+  }, [dados]);
+
+  /* A taxa de resposta de hoje. Sai de dois números que já existiam e que nunca
+     tinham sido divididos um pelo outro — 26 acompanhados e 26 sem resposta
+     dizem a mesma coisa que 0%, mas só depois que alguém faz a conta de cabeça. */
+  const taxaDeResposta = useMemo(() => {
+    if (!dados || dados.resumo.total === 0) return 0;
+    return ((dados.resumo.total - dados.resumo.semResposta) / dados.resumo.total) * 100;
+  }, [dados]);
+
   const grupos = useMemo(
     () =>
       NIVEIS.map((nivel) => ({
@@ -160,51 +196,23 @@ export default function PaginaDePacientesDoDia() {
         A contagem que importa vem por extenso e grande: quem abre esta tela quer saber,
         antes de qualquer coisa, se tem alguém precisando dela agora.
       */}
-      <header className="relative mb-5 overflow-hidden rounded-[var(--radius-amplo)] bg-[var(--color-azul-profundo)] shadow-[var(--sombra-elevada)]">
-        <GradienteAnimado config={{ preset: 'Aurea', speed: 5 }} />
-        <div className="grain absolute inset-0" />
-        {/* Véu fixo: o campo deriva, e texto creme precisa de contraste garantido em
-            qualquer quadro — não no quadro em que alguém tirou o print. */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[rgba(20,32,26,0.78)] via-[rgba(20,32,26,0.42)] to-[rgba(20,32,26,0.14)]" />
+      {/* Cabeçalho limpo, no lugar da faixa escura.
 
-        <div className="relative flex flex-wrap items-end justify-between gap-6 px-7 py-7">
-          <div className="max-w-2xl">
-            <p className="rotulo text-[var(--color-lime)]">{'// plantão'}</p>
-            <h1
-              className="titulo mt-3 text-[clamp(2.25rem,3.4vw,3.25rem)] leading-[0.98] text-[var(--color-creme)]"
-              style={{ fontVariationSettings: '"wdth" 88' }}
-            >
-              Pacientes do dia
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--color-creme)]/75">
-              Ordenados por gravidade. Silêncio vem antes do verde: quem não respondeu é
-              pendência, não resultado tranquilo.
-            </p>
-          </div>
+          A faixa com gradiente animado saiu por decisão de composição, não de
+          gosto: a referência de dashboard que o João trouxe não tem banner
+          nenhum — tem título, subtítulo e a fileira de indicadores começando
+          logo abaixo. O banner empurrava os números 250px para baixo e, numa
+          tela de plantão, empurrar o dado para fora da primeira dobra por causa
+          de um campo decorativo é caro.
 
-          {dados && (
-            <div className="flex items-end gap-8">
-              <div>
-                <p className="rotulo text-[var(--color-creme)]/55">Em acompanhamento</p>
-                <p className="mt-1 font-mono text-[2.5rem] font-medium leading-none tabular-nums text-[var(--color-creme)]">
-                  {dados.resumo.total}
-                </p>
-              </div>
-              {/* Creme, e não lime, mesmo sendo o número mais importante da tela. Lime é
-                  acento de marca e não pertence à escala — mas é um verde-amarelo, e num
-                  painel clínico vizinhança de matiz com âmbar e verde já é ambiguidade
-                  suficiente. A hierarquia deste número vem da posição e da faixa colorida
-                  logo abaixo, que é onde a cor tem permissão para significar. */}
-              <div>
-                <p className="rotulo text-[var(--color-creme)]/55">Precisam de você</p>
-                <p className="mt-1 font-mono text-[2.5rem] font-medium leading-none tabular-nums text-[var(--color-creme)]">
-                  {dados.resumo.vermelhos + dados.resumo.amarelos}
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      </header>
+          O argumento antigo (continuidade de matéria entre landing e sistema)
+          continua válido e continua atendido: a matéria agora mora no cartão em
+          destaque da fileira, que usa o mesmo azul profundo. Ela virou o
+          primeiro número em vez de uma moldura em volta do título. */}
+      <CabecalhoDePainel
+        titulo="Pacientes do dia"
+        descricao="Ordenados por gravidade. Silêncio vem antes do verde: quem não respondeu é pendência, não resultado tranquilo."
+      />
 
       {erro && (
         <Aviso tom="grave" titulo="Não foi possível carregar">
@@ -216,6 +224,42 @@ export default function PaginaDePacientesDoDia() {
 
       {!erro && dados && (
         <>
+          {/* A fileira de indicadores — os quatro cards da referência.
+
+              Cada um responde uma pergunta diferente do plantão, e por isso são
+              cartões separados e não a malha de filetes: a malha é para números
+              que são faces do MESMO recorte, e estes quatro são quatro assuntos.
+
+              O primeiro vem em destaque porque é o único que pede AÇÃO agora. Um
+              por tela — dois em destaque é o mesmo que nenhum. */}
+          <LinhaDeIndicadores forma="separado">
+            <CartaoDeIndicador
+              destaque
+              rotulo="Precisam de você"
+              valor={dados.resumo.vermelhos + dados.resumo.amarelos}
+              apoio="vermelhos e amarelos de hoje"
+            />
+            <CartaoDeIndicador
+              rotulo="Em acompanhamento"
+              valor={dados.resumo.total}
+              apoio="pacientes com tratamento aberto"
+              href="/painel/pacientes"
+              rotuloDoLink="Abrir a lista de todos os pacientes"
+            />
+            <CartaoDeIndicador
+              rotulo="Sem resposta hoje"
+              valor={dados.resumo.semResposta}
+              tom="silencio"
+              apoio="silêncio entra na fila antes do verde"
+            />
+            <CartaoDeIndicador
+              rotulo="Nunca respondeu"
+              valor={resumoDoSilencioDe(dados).nuncaRespondeu}
+              tom="silencio"
+              apoio="desde o cadastro"
+            />
+          </LinhaDeIndicadores>
+
           {/*
             A escala do dia, agora com peso.
 
@@ -229,52 +273,73 @@ export default function PaginaDePacientesDoDia() {
             isso é aqui que ela aparece cheia. Célula vazia fica em neutro: zero pintado
             de vermelho é ruído, não sinal.
           */}
-          <div className="mb-5 overflow-hidden rounded-[var(--radius-amplo)] border border-[var(--color-borda)] bg-[var(--color-superficie-alta)] shadow-[var(--sombra-cartao)]">
-            {/* O fio da proporção vem ANTES da malha, colado na borda superior. Como
-                rodapé ele lia como sombra quebrada do cartão; no topo, lê como o que é:
-                a régua que resume o que os seis números detalham. */}
-            <div className="flex h-1.5 w-full bg-[var(--color-superficie-baixa)]">
-              {FAIXAS.map((faixa) => {
-                const quantos = contagem(faixa.situacao);
-                if (quantos === 0) return null;
-                return (
-                  <span
-                    key={faixa.situacao}
-                    title={`${ROTULO_DA_SITUACAO[faixa.situacao]}: ${quantos}`}
-                    className="h-full transition-[width] duration-500 ease-[var(--ease-saida)]"
-                    style={{
-                      width: `${(quantos / Math.max(dados.resumo.total, 1)) * 100}%`,
-                      backgroundColor: faixa.cor,
-                    }}
-                  />
-                );
-              })}
-            </div>
+          {/* A faixa virou CONTROLE, e deixou de ser display.
 
-            <div className="-mr-px grid grid-cols-2 border-t border-[var(--color-borda)] lg:grid-cols-6">
-              <BotaoDaFaixa
-                rotulo="Todos"
-                quantidade={dados.resumo.total}
-                ativo={filtro === null}
-                aoClicar={() => setFiltro(null)}
-              />
-              {FAIXAS.map((faixa) => {
-                const quantos = contagem(faixa.situacao);
-                return (
-                  <BotaoDaFaixa
-                    key={faixa.situacao}
-                    rotulo={ROTULO_DA_SITUACAO[faixa.situacao]}
-                    quantidade={quantos}
-                    cor={quantos > 0 ? faixa.cor : undefined}
-                    ativo={filtro === faixa.situacao}
-                    aoClicar={() =>
-                      setFiltro((atual) => (atual === faixa.situacao ? null : faixa.situacao))
-                    }
-                  />
-                );
-              })}
-            </div>
+              Ela nasceu como malha de números grandes, e isso estava certo
+              enquanto ela era a única leitura do dia. Com a fileira de
+              indicadores acima, os dois mostravam a mesma coisa: "Em
+              acompanhamento 26" e "Todos 26", "Sem resposta hoje 26" duas vezes,
+              a duzentos pixels de distância. É o mesmo defeito que a faixa
+              escura tinha e que motivou tirá-la — número repetido na mesma dobra
+              divide a atenção em vez de somar.
 
+              Quem responde "quantos" agora é a fileira. Esta linha responde
+              "mostre-me quais", e controle pede corpo de controle: pílula com
+              contagem miúda ao lado, do jeito dos chips da referência.
+
+              O ponto colorido é a única cor da peça, e continua sendo
+              classificação — não decoração. */}
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <PilulaDeFaixa
+              rotulo="Todos"
+              quantidade={dados.resumo.total}
+              ativo={filtro === null}
+              aoClicar={() => setFiltro(null)}
+            />
+            {FAIXAS.map((faixa) => {
+              const quantos = contagem(faixa.situacao);
+              return (
+                <PilulaDeFaixa
+                  key={faixa.situacao}
+                  rotulo={ROTULO_DA_SITUACAO[faixa.situacao]}
+                  quantidade={quantos}
+                  cor={quantos > 0 ? faixa.cor : undefined}
+                  ativo={filtro === faixa.situacao}
+                  aoClicar={() =>
+                    setFiltro((atual) => (atual === faixa.situacao ? null : faixa.situacao))
+                  }
+                />
+              );
+            })}
+          </div>
+
+          {/* O bento da referência: gráfico à esquerda, medidor à direita.
+
+              As duas peças respondem perguntas que a fileira de números não
+              responde. A fileira diz QUANTOS estão em silêncio; o gráfico diz HÁ
+              QUANTO TEMPO, que é o que separa "esqueceu ontem" de "sumiu faz um
+              mês". O medidor diz a proporção que respondeu hoje — um número que
+              existia espalhado em duas contagens e não existia como taxa. */}
+          <div className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <Bloco
+              titulo="Há quanto tempo estão sem responder"
+              descricao="Silêncio recente e silêncio antigo pedem condutas diferentes: um telefonema resolve o primeiro, o segundo costuma ser cadastro errado ou paciente que saiu do serviço."
+            >
+              <BarrasPorCategoria itens={faixasDeSilencio} />
+            </Bloco>
+
+            <Bloco
+              titulo="Responderam hoje"
+              descricao="Proporção dos acompanhados que fizeram o check-in de hoje."
+            >
+              <div className="flex h-full items-center justify-center py-2">
+                <MedidorEmArco
+                  percentual={taxaDeResposta}
+                  rotulo="responderam"
+                  apoio={`${dados.resumo.total - dados.resumo.semResposta} de ${dados.resumo.total} pacientes`}
+                />
+              </div>
+            </Bloco>
           </div>
 
           <AlertaDeSilencio dados={dados} />
@@ -321,7 +386,7 @@ export default function PaginaDePacientesDoDia() {
                           onClick={() => setSelecionado(cartao.pacienteId)}
                           className={juntar(
                             'flex w-full items-center gap-3 border-b border-[var(--color-borda)] px-4 py-2.5 text-left',
-                            'transition-colors duration-100 last:border-b-0',
+                            'transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)] last:border-b-0',
                             ativo
                               ? 'bg-[var(--color-superficie-baixa)]'
                               : 'hover:bg-[var(--color-superficie-baixa)]',
@@ -380,6 +445,39 @@ export default function PaginaDePacientesDoDia() {
                             {cartao.diaDoCiclo != null ? `D${cartao.diaDoCiclo}` : 'sem dia'}
                           </span>
                           <SeloDeRisco situacao={cartao.situacao} className="shrink-0" />
+                          {/* O tempo de silêncio, que o DC-001 pede na linha e que
+                              nunca foi construído — embora `diasSemResponder` já venha
+                              pronto no cartão.
+
+                              Sem ele, num dia em que o serviço inteiro está sem
+                              responder (que é o dia comum), a coluna da direita vira
+                              vinte e seis pílulas "Sem resposta hoje" idênticas,
+                              empilhadas. Elas não dizem nada que o marcador colorido à
+                              esquerda já não diga, e não dizem NADA sobre qual dos
+                              vinte e seis é o pior — que é a única pergunta que a
+                              enfermeira tem ao varrer a coluna.
+
+                              E ele entra exatamente onde a ordenação PARA de
+                              discriminar. `ordenarFilaDePrioridades` ordena por
+                              pontuação e desempata por nome, e a pontuação usa a
+                              FAIXA de silêncio (`faixaDeSilencioDe`), não a contagem
+                              exata: dentro da mesma faixa, quem está há 56 dias sem
+                              responder e quem está há 22 empatam e caem na ordem
+                              alfabética. Os números não descem na vertical, e é
+                              justamente por isso que precisam estar visíveis — são a
+                              única coisa que separa dois pacientes que a fila trata
+                              como iguais.
+
+                              Só aparece quando há silêncio. Para quem respondeu hoje
+                              não existe tempo de silêncio, e um traço ou um zero ali
+                              só ocupariam a coluna. */}
+                          <span className="w-9 shrink-0 text-right font-mono text-xs tabular-nums text-[var(--color-texto-fraco)]">
+                            {cartao.nuncaRespondeu
+                              ? 'nunca'
+                              : cartao.diasSemResponder != null && cartao.diasSemResponder > 0
+                                ? `${cartao.diasSemResponder}d`
+                                : ''}
+                          </span>
                         </button>
                       </li>
                     );
@@ -407,7 +505,21 @@ export default function PaginaDePacientesDoDia() {
  * aprender a ignorar a cor — que é justamente o que não pode acontecer no dia em que
  * ela aparecer de verdade.
  */
-function BotaoDaFaixa({
+/**
+ * Uma pílula de filtro da escala.
+ *
+ * Substituiu `BotaoDaFaixa`, que desenhava uma célula de malha com número em
+ * 28px. O número grande saiu porque quem conta agora é a fileira de indicadores
+ * acima — repetir a contagem nos dois lugares dividia a atenção.
+ *
+ * O que sobrou é o que um filtro precisa ter: o nome da faixa, a cor dela, e
+ * quantos cabem nela — em corpo pequeno, porque aqui o número é PARÊNTESE da
+ * opção, não a informação.
+ *
+ * Zero continua recuando: faixa vazia não some (a pessoa precisa saber que
+ * existe e está vazia), mas também não disputa com as que têm gente.
+ */
+function PilulaDeFaixa({
   rotulo,
   quantidade,
   cor,
@@ -426,26 +538,31 @@ function BotaoDaFaixa({
       aria-pressed={ativo}
       onClick={aoClicar}
       className={juntar(
-        'flex flex-col items-start border-r border-b border-[var(--color-borda)] px-4 py-3.5 text-left',
-        'transition-colors duration-150 lg:border-b-0',
+        'inline-flex items-center gap-2 rounded-[var(--radius-pilula)] px-3.5 py-2',
+        'text-[length:var(--texto-corpo)]',
+        'transition-[background-color,box-shadow,color] duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
         ativo
-          ? 'bg-[var(--color-superficie-baixa)]'
-          : 'bg-[var(--color-superficie-alta)] hover:bg-[var(--color-superficie-baixa)]',
+          ? 'bg-[var(--color-superficie-invertida)] font-medium text-[var(--color-texto-invertido)]'
+          : 'bg-[var(--color-superficie-alta)] text-[var(--color-texto-suave)] shadow-[inset_0_0_0_1px_rgba(20,32,26,0.1)] hover:text-[var(--color-texto)] hover:shadow-[inset_0_0_0_1px_rgba(20,32,26,0.2)]',
       )}
     >
-      <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-texto-suave)]">
-        {cor && (
-          <span
-            aria-hidden
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: cor }}
-          />
-        )}
-        {rotulo}
-      </span>
+      {cor && (
+        <span
+          aria-hidden
+          className="h-1.5 w-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: cor }}
+        />
+      )}
+      {rotulo}
       <span
-        className="mt-1.5 font-mono text-[1.75rem] font-medium leading-none tabular-nums"
-        style={{ color: cor ?? 'var(--color-texto)' }}
+        className={juntar(
+          'font-mono text-[length:var(--texto-mini)] tabular-nums',
+          ativo
+            ? 'text-[var(--color-texto-invertido)]/65'
+            : quantidade === 0
+              ? 'text-[var(--color-texto-fraco)]'
+              : 'text-[var(--color-texto)]',
+        )}
       >
         {quantidade}
       </span>
@@ -472,8 +589,16 @@ function BotaoDaFaixa({
  * Pintar de vermelho aqui inventaria uma gravidade que ninguém mediu, e é a mesma
  * razão pela qual o motor devolve estado próprio para o silêncio em vez de verde.
  */
-function AlertaDeSilencio({ dados }: { dados: PacientesDoDia }) {
-  const silencio =
+/**
+ * O resumo do silêncio, venha ele pronto da API ou contado aqui.
+ *
+ * Estava embutido em `AlertaDeSilencio`. Saiu para função própria quando a
+ * fileira de indicadores passou a precisar do mesmo número ("Nunca respondeu"):
+ * a alternativa era repetir a conta em dois lugares, e conta repetida é conta
+ * que diverge no dia em que alguém ajusta um dos lados.
+ */
+function resumoDoSilencioDe(dados: PacientesDoDia) {
+  return (
     dados.silencio ??
     /* Espelho sintético e API antiga não mandam o resumo. Contar aqui mantém o bloco
        verdadeiro nos dois modos. */
@@ -486,7 +611,12 @@ function AlertaDeSilencio({ dados }: { dados: PacientesDoDia }) {
         diasSemResponder: cartao.diasSemResponder,
         nuncaRespondeu: cartao.nuncaRespondeu,
       })),
-    );
+    )
+  );
+}
+
+function AlertaDeSilencio({ dados }: { dados: PacientesDoDia }) {
+  const silencio = resumoDoSilencioDe(dados);
 
   if (silencio.total === 0) return null;
 
@@ -610,25 +740,41 @@ function PainelDeDetalhe({ cartao }: { cartao: CartaoDoPainel }) {
   const router = useRouter();
   const destino = `/painel/pacientes/${cartao.pacienteId}`;
 
+  /* Eram cinco linhas de peso igual, e três delas diziam a mesma coisa.
+   *
+   *   "Situação: Sem resposta hoje"  → o selo logo acima já diz, na cor.
+   *   "Respondeu hoje: Não"          → o mesmo fato, negado.
+   *   "Acompanhamento: 56 dias sem responder" → o mesmo fato, com a medida.
+   *
+   * Três linhas para um fato só, todas no mesmo corpo de 14px, e o número que
+   * importa — 56 dias — chegando por último, na quinta linha, do mesmo tamanho
+   * de "Protocolo". Uma lista de pares chave→valor com pesos iguais não é
+   * hierarquia: é um despejo de campos, e obriga quem está de plantão a ler as
+   * cinco para descobrir qual delas pede ação.
+   *
+   * O fato sobe para o cabeçalho, por extenso e em corpo grande (`textoDoEstado`
+   * já escrevia essa frase e ela vivia enterrada numa célula). O que sobra aqui
+   * embaixo é o que de fato varia entre pacientes e não está em lugar nenhum:
+   * protocolo e dia do ciclo. */
   const linhas = [
-    { rotulo: 'Situação', valor: ROTULO_DA_SITUACAO[cartao.situacao] },
     { rotulo: 'Protocolo', valor: cartao.protocolo },
     {
       rotulo: 'Dia do ciclo',
       valor: cartao.diaDoCiclo != null ? String(cartao.diaDoCiclo) : 'Sem ciclo aberto',
       mono: true,
     },
-    { rotulo: 'Respondeu hoje', valor: cartao.respondeuHoje ? 'Sim' : 'Não' },
-    { rotulo: 'Acompanhamento', valor: textoDoEstado(cartao) },
   ];
 
   return (
-    <aside className="h-fit overflow-hidden rounded-[var(--radius-amplo)] border border-[var(--color-borda)] bg-[var(--color-superficie-alta)] shadow-[var(--sombra-cartao)]">
+    <aside className="superficie h-fit overflow-hidden">
       <header className="border-b border-[var(--color-borda)] px-5 py-4">
         <SeloDeRisco situacao={cartao.situacao} />
-        <h2 className="mt-2.5 text-lg font-semibold leading-tight text-[var(--color-texto)]">
+        <h2 className="mt-2.5 text-[length:var(--texto-sub)] font-semibold leading-tight text-[var(--color-texto)]">
           {cartao.nome}
         </h2>
+        <p className="mt-2 text-[length:var(--texto-titulo)] leading-snug tracking-[-0.01em] text-[var(--color-texto)]">
+          {textoDoEstado(cartao)}
+        </p>
       </header>
 
       <dl className="px-5 py-1">
