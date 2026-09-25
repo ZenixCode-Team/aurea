@@ -232,12 +232,31 @@ export function ProvedorDeSessao({ children }: { children: React.ReactNode }) {
     descartarSessaoLocal();
   }, []);
 
+  /**
+   * 🔴 ISTO MANDAVA `corpo: {}` E A ROTA EXIGE `versaoDoTermo`.
+   *
+   * Toda chamada voltava 400 ("expected string, received undefined"), e quem
+   * chamava não dava `await` nem `catch`: a rejeição virava unhandled, o
+   * `setConsentiu(true)` desta função nunca rodava, e a tela navegava para o app
+   * do mesmo jeito. O paciente aceitava o termo, entrava, e o aceite não existia
+   * no banco. É exigência legal e o que o Comitê de Ética vai pedir para ver.
+   *
+   * A versão vem do GET da própria rota, e não de uma constante daqui: o servidor
+   * recusa o aceite de um texto que não é o vigente (409), justamente para que o
+   * registro prove o que precisa provar — que a pessoa aceitou ESTE texto.
+   */
   const aceitarConsentimento = useCallback(async () => {
-    if (usandoApi) {
-      await chamar<unknown>('/conta/consentimento', { metodo: 'POST', corpo: {} });
-    } else {
+    if (!usandoApi) {
       sessionStorage.setItem('aurea.consentimento', 'demo-0');
+      setConsentiu(true);
+      return;
     }
+
+    const estado = await chamar<EstadoDoConsentimento>('/conta/consentimento');
+    await chamar<unknown>('/conta/consentimento', {
+      metodo: 'POST',
+      corpo: { versaoDoTermo: estado.versaoVigente },
+    });
     setConsentiu(true);
   }, []);
 

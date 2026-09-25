@@ -16,7 +16,8 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { FundoOrganico } from '@/components/fundo-organico';
-import { Botao, Cartao, Medida, Rotulo } from '@/componentes/sistema/primitivos';
+import { Aviso, Botao, Cartao, Medida, Rotulo } from '@/componentes/sistema/primitivos';
+import { ErroDaFonte } from '@/sistema/erros';
 import { useSessao } from '@/sistema/sessao';
 
 const DESCRICAO_DA_VERSAO = 'Versão 1.0 · vigente desde junho de 2026';
@@ -28,6 +29,7 @@ export default function ConsentimentoPage() {
      significar algo depois que o termo inteiro passou pela tela. */
   const [rolouAteOFim, setRolouAteOFim] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const { aceitarConsentimento } = useSessao();
   const router = useRouter();
   const caixaDoTermoRef = useRef<HTMLDivElement>(null);
@@ -57,10 +59,30 @@ export default function ConsentimentoPage() {
     if (!concordo) return;
 
     setEnviando(true);
-    await new Promise((resolver) => setTimeout(resolver, 350));
-    /* Registra a versão aceita antes de navegar — é o que destrava a Guarda. */
-    aceitarConsentimento();
-    router.replace('/app');
+    setFalha(null);
+    try {
+      /*
+       * 🔴 ESTA CHAMADA NÃO ERA ESPERADA NEM TRATADA.
+       *
+       * `aceitarConsentimento()` sem `await` e sem `catch`, seguido de
+       * `router.replace('/app')`: a rejeição virava unhandled e a navegação
+       * acontecia do mesmo jeito. Como o corpo ia vazio e a rota exige a versão
+       * do termo, TODA aceitação falhava — e o paciente entrava no app achando
+       * que tinha aceitado.
+       *
+       * Aceite de termo é registro legal. Só navega depois que o servidor
+       * confirma; se ele recusar, a pessoa fica aqui e lê por quê.
+       */
+      await aceitarConsentimento();
+      router.replace('/app');
+    } catch (causa: unknown) {
+      setFalha(
+        causa instanceof ErroDaFonte
+          ? causa.message
+          : 'Não foi possível registrar seu aceite agora. Tente de novo em instantes.',
+      );
+      setEnviando(false);
+    }
   }
 
   return (
@@ -175,6 +197,13 @@ export default function ConsentimentoPage() {
                 <p className="pl-7 text-xs text-[var(--color-texto-fraco)]">
                   Role o termo acima até o fim para habilitar esta caixa.
                 </p>
+              )}
+              {falha && (
+                <div className="mt-2">
+                  <Aviso tom="grave" titulo="Seu aceite não foi registrado">
+                    {falha}
+                  </Aviso>
+                </div>
               )}
               <Botao type="submit" tamanho="amplo" disabled={!concordo || enviando} className="mt-2">
                 {enviando ? 'Confirmando…' : 'Concordo e continuar'}
