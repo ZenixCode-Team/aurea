@@ -210,8 +210,8 @@ function LinhaDoDia({ dia }: { dia: DiaDoHistorico }) {
         <p
           className={
             dia.estado === 'ABANDONADA'
-              ? 'text-[0.9375rem] leading-relaxed text-[var(--color-texto-fraco)]'
-              : 'text-[0.9375rem] leading-relaxed text-[var(--color-texto)]'
+              ? 'text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-texto-fraco)]'
+              : 'text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-texto)]'
           }
         >
           {relatoDoDia(dia)}

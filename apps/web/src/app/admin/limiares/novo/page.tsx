@@ -67,7 +67,7 @@ const EXPLICACAO_DO_ABANDONO: Record<TratamentoDeAbandono, string> = {
 function estiloDoCampo(): string {
   return juntar(
     'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)] px-3 py-2.5 text-base',
-    'text-[var(--color-texto)] transition-colors duration-150',
+    'text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
     'border-[var(--color-borda-forte)] focus:border-[var(--color-texto-suave)]',
   );
 }

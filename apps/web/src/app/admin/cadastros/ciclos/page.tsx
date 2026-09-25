@@ -355,7 +355,7 @@ export default function PaginaDeCiclos() {
               }
               className={juntar(
                 'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)]',
-                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-150',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
                 erros.tratamentoId
                   ? 'border-[var(--color-risco-vermelho)]'
                   : 'border-[var(--color-borda-forte)] focus:border-[var(--color-texto-suave)]',

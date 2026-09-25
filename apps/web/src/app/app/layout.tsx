@@ -121,8 +121,8 @@ export default function LayoutDoPaciente({ children }: { children: React.ReactNo
                    "Seu tratamento", não a abreviação que existe só por causa de pixel. */
                 aria-label={rotuloCurto ? rotulo : undefined}
                 className={juntar(
-                  'flex flex-col items-center gap-1 rounded-[0.625rem] px-0.5 py-2 text-[0.6875rem]',
-                  'transition-colors duration-150',
+                  'flex flex-col items-center gap-1 rounded-[0.625rem] px-0.5 py-2 text-[length:var(--texto-micro)]',
+                  'transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
                   ativo
                     ? 'bg-[var(--color-nav-ativo)] font-medium text-[var(--color-texto)]'
                     : 'text-[var(--color-texto-fraco)]',

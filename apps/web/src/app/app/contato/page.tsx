@@ -122,7 +122,7 @@ export default function PaginaDeContato() {
           value={motivo}
           onChange={(evento) => setMotivo(evento.target.value)}
           placeholder="Se quiser, conte um pouco do que está sentindo."
-          className="rounded-[var(--radius-sistema)] border border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)] px-3 py-2.5 text-base text-[var(--color-texto)] placeholder:text-[var(--color-texto-fraco)] transition-colors duration-150 focus:border-[var(--color-texto-suave)]"
+          className="rounded-[var(--radius-sistema)] border border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)] px-3 py-2.5 text-base text-[var(--color-texto)] placeholder:text-[var(--color-texto-fraco)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)] focus:border-[var(--color-texto-suave)]"
         />
       </div>
       <Botao type="submit" tamanho="amplo">

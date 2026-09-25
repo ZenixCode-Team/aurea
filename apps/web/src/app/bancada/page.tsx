@@ -236,7 +236,7 @@ export default function Bancada() {
   return (
     <main
       style={{ fontFamily: 'var(--fonte-mono), monospace' }}
-      className="mx-auto min-h-screen max-w-3xl bg-white p-6 text-[13px] leading-relaxed text-neutral-900"
+      className="mx-auto min-h-screen max-w-3xl bg-white p-6 text-[length:var(--texto-apoio)] leading-relaxed text-neutral-900"
     >
       <header className="mb-6 border-b border-neutral-300 pb-4">
         <h1 className="text-base font-bold">AUREA: bancada de teste</h1>
@@ -387,7 +387,7 @@ export default function Bancada() {
           </div>
 
           <h3 className="mt-4 mb-1 font-bold">por que: a explicação gravada no banco</h3>
-          <pre className="overflow-x-auto border border-neutral-300 bg-neutral-50 p-3 text-[11px]">
+          <pre className="overflow-x-auto border border-neutral-300 bg-neutral-50 p-3 text-[length:var(--texto-micro)]">
             {JSON.stringify(resultado.explicacao, null, 2)}
           </pre>
 
@@ -419,7 +419,7 @@ export default function Bancada() {
             </button>
           </div>
           {meuApp && (
-            <pre className="mt-2 max-h-96 overflow-auto border border-neutral-300 bg-neutral-50 p-3 text-[11px]">
+            <pre className="mt-2 max-h-96 overflow-auto border border-neutral-300 bg-neutral-50 p-3 text-[length:var(--texto-micro)]">
               {JSON.stringify(meuApp, null, 2)}
             </pre>
           )}
@@ -483,7 +483,7 @@ export default function Bancada() {
                 conjuntoAberto.problemasDeIntegridade.length > 0 && (
                   <div className="mt-2 p-2" style={{ background: '#fdf3f3' }}>
                     <strong>Problemas de integridade:</strong>
-                    <pre className="text-[11px]">{JSON.stringify(conjuntoAberto.problemasDeIntegridade, null, 2)}</pre>
+                    <pre className="text-[length:var(--texto-micro)]">{JSON.stringify(conjuntoAberto.problemasDeIntegridade, null, 2)}</pre>
                   </div>
                 )}
             </div>

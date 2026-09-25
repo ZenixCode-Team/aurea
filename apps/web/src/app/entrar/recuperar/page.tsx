@@ -45,10 +45,10 @@ export default function RecuperarSenhaPage() {
         </div>
 
         <div className="mx-auto w-full max-w-[24rem] py-10">
-          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-[var(--color-texto)]">
+          <h1 className="titulo text-[length:var(--texto-pagina)] leading-tight text-[var(--color-texto)]">
             Esqueci minha senha
           </h1>
-          <p className="mt-2 text-[0.9375rem] leading-relaxed text-[var(--color-texto-suave)]">
+          <p className="mt-2 text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-texto-suave)]">
             Informe o CPF ou o e-mail que você usa para entrar.
           </p>
 
@@ -104,23 +104,23 @@ export default function RecuperarSenhaPage() {
         */}
         <div className="absolute inset-0 bg-gradient-to-t from-[rgba(20,32,26,0.72)] via-[rgba(20,32,26,0.28)] to-[rgba(20,32,26,0.12)]" />
         <div className="relative flex h-full flex-col justify-between px-12 py-12">
-          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.2em] text-[var(--color-creme)]/80">
+          <p className="font-mono text-[length:var(--texto-micro)] uppercase tracking-[0.2em] text-[var(--color-creme)]/80">
             {'// recuperação de acesso'}
           </p>
 
           <div className="max-w-[26rem]">
-            <p className="display text-[3rem] text-[var(--color-creme)]">
+            <p className="display text-[length:var(--texto-marca)] text-[var(--color-creme)]">
               Não fingimos
               <br />
               um e-mail que não chega.
             </p>
-            <p className="mt-5 text-[0.9375rem] leading-relaxed text-[var(--color-creme)]/80">
+            <p className="mt-5 text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-creme)]/80">
               Nesta fase, recuperar o acesso passa pela equipe do seu serviço, de
               propósito, e não por falta de atenção com o seu tempo.
             </p>
           </div>
 
-          <p className="text-[1.75rem] leading-tight text-[var(--color-creme)]">
+          <p className="text-[length:var(--texto-pergunta)] leading-tight text-[var(--color-creme)]">
             Estamos aqui.
           </p>
         </div>

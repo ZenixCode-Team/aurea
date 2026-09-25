@@ -76,7 +76,7 @@ export default function PaginaDoVerbete({ params }: { params: Promise<{ id: stri
     <article className="mx-auto flex w-full max-w-[38rem] flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Rotulo>{ROTULO_DA_CATEGORIA[verbete.categoria] ?? verbete.categoria}</Rotulo>
-        <h1 className="text-2xl font-medium tracking-tight text-[var(--color-texto)]">
+        <h1 className="titulo text-[length:var(--texto-pagina)] leading-tight text-[var(--color-texto)]">
           {verbete.titulo}
         </h1>
         <p className="text-xs text-[var(--color-texto-fraco)]">
@@ -84,7 +84,7 @@ export default function PaginaDoVerbete({ params }: { params: Promise<{ id: stri
         </p>
       </div>
 
-      <div className="flex flex-col gap-4 text-[1.0625rem] leading-[1.85] text-[var(--color-texto)]">
+      <div className="flex flex-col gap-4 text-[length:var(--texto-leitura)] leading-[1.85] text-[var(--color-texto)]">
         {verbete.conteudo.split('\n\n').map((paragrafo, indice) => (
           <p key={indice}>{paragrafo}</p>
         ))}

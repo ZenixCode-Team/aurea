@@ -63,10 +63,10 @@ export default function PrimeiroAcessoPage() {
         </div>
 
         <div className="mx-auto w-full max-w-[24rem] py-10">
-          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-[var(--color-texto)]">
+          <h1 className="titulo text-[length:var(--texto-pagina)] leading-tight text-[var(--color-texto)]">
             Defina sua senha
           </h1>
-          <p className="mt-2 text-[0.9375rem] leading-relaxed text-[var(--color-texto-suave)]">
+          <p className="mt-2 text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-texto-suave)]">
             A senha provisória que trouxe você até aqui deixa de valer assim que você
             concluir esta troca.
           </p>
@@ -118,23 +118,23 @@ export default function PrimeiroAcessoPage() {
         */}
         <div className="absolute inset-0 bg-gradient-to-t from-[rgba(20,32,26,0.72)] via-[rgba(20,32,26,0.28)] to-[rgba(20,32,26,0.12)]" />
         <div className="relative flex h-full flex-col justify-between px-12 py-12">
-          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.2em] text-[var(--color-creme)]/80">
+          <p className="font-mono text-[length:var(--texto-micro)] uppercase tracking-[0.2em] text-[var(--color-creme)]/80">
             {'// primeiro acesso'}
           </p>
 
           <div className="max-w-[26rem]">
-            <p className="display text-[3rem] text-[var(--color-creme)]">
+            <p className="display text-[length:var(--texto-marca)] text-[var(--color-creme)]">
               Essa senha
               <br />
               só você conhece.
             </p>
-            <p className="mt-5 text-[0.9375rem] leading-relaxed text-[var(--color-creme)]/80">
+            <p className="mt-5 text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-creme)]/80">
               A senha provisória fazia sentido para chegar até aqui. Daqui em diante,
               a que você escolher agora é a que abre a porta.
             </p>
           </div>
 
-          <p className="text-[1.75rem] leading-tight text-[var(--color-creme)]">
+          <p className="text-[length:var(--texto-pergunta)] leading-tight text-[var(--color-creme)]">
             Quase lá.
           </p>
         </div>

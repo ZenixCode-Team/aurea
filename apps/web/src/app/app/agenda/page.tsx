@@ -226,8 +226,8 @@ function ListaPorMes({
                     <p
                       className={
                         esmaecida
-                          ? 'text-[0.9375rem] font-medium text-[var(--color-texto-suave)]'
-                          : 'text-[0.9375rem] font-medium text-[var(--color-texto)]'
+                          ? 'text-[length:var(--texto-interface)] font-medium text-[var(--color-texto-suave)]'
+                          : 'text-[length:var(--texto-interface)] font-medium text-[var(--color-texto)]'
                       }
                     >
                       {ROTULO_DO_EVENTO[item.tipo]}

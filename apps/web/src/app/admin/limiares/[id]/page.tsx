@@ -337,7 +337,7 @@ export default function PaginaDeDetalheDoConjunto() {
                           onClick={() => setSintomaSelecionado(sintoma)}
                           className={juntar(
                             'flex w-full items-center gap-3 border-b border-[var(--color-borda)] px-4 py-2.5 text-left',
-                            'transition-colors duration-100 last:border-b-0',
+                            'transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)] last:border-b-0',
                             ativo
                               ? 'bg-[var(--color-superficie-baixa)]'
                               : 'hover:bg-[var(--color-superficie-baixa)]',

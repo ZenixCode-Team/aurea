@@ -85,14 +85,14 @@ export default function PaginaDeCadastros() {
             className={juntar(
               'group flex flex-col gap-2.5 rounded-[var(--radius-amplo)] border border-[var(--color-borda)]',
               'bg-[var(--color-superficie-alta)] p-5 shadow-[var(--sombra-cartao)]',
-              'transition-all duration-150 hover:-translate-y-px hover:shadow-[var(--sombra-elevada)]',
+              'transition-all duration-[var(--tempo-toque)] ease-[var(--ease-interface)] hover:-translate-y-px hover:shadow-[var(--sombra-elevada)]',
             )}
           >
             <div className="flex items-start justify-between gap-3">
               <Rotulo>Cadastro</Rotulo>
               <span
                 aria-hidden
-                className="text-[var(--color-texto-fraco)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--color-texto)]"
+                className="text-[var(--color-texto-fraco)] transition-transform duration-[var(--tempo-toque)] ease-[var(--ease-interface)] group-hover:translate-x-0.5 group-hover:text-[var(--color-texto)]"
               >
                 →
               </span>

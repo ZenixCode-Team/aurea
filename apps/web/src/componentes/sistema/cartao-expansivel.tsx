@@ -44,7 +44,7 @@ export function CartaoExpansivel({
   return (
     <div
       className={juntar(
-        'scroll-mt-4 overflow-hidden rounded-[0.75rem] border transition-colors duration-200',
+        'scroll-mt-4 overflow-hidden rounded-[0.75rem] border transition-colors duration-[var(--tempo-interface)] ease-[var(--ease-interface)]',
         aberto
           ? 'border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)]'
           : 'border-[var(--color-borda)] bg-[var(--color-superficie)] hover:border-[var(--color-borda-forte)]',
@@ -70,7 +70,7 @@ export function CartaoExpansivel({
         <span
           aria-hidden="true"
           className={juntar(
-            'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-sm leading-none transition-transform duration-200',
+            'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-sm leading-none transition-transform duration-[var(--tempo-interface)] ease-[var(--ease-interface)]',
             aberto
               ? 'rotate-45 border-[var(--color-borda-forte)] text-[var(--color-texto)]'
               : 'border-[var(--color-borda)] text-[var(--color-texto-fraco)]',

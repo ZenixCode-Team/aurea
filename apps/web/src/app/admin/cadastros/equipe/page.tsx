@@ -390,7 +390,7 @@ export default function PaginaDeEquipe() {
               }
               className={juntar(
                 'rounded-[var(--radius-sistema)] border border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)]',
-                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-150',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
                 'focus:border-[var(--color-texto-suave)]',
               )}
             >

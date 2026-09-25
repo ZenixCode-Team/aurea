@@ -76,10 +76,10 @@ export default function ConsentimentoPage() {
         </div>
 
         <div className="mx-auto w-full max-w-[34rem] py-10">
-          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.02em] text-[var(--color-texto)]">
+          <h1 className="titulo text-[length:var(--texto-pagina)] leading-tight text-[var(--color-texto)]">
             Termo de consentimento
           </h1>
-          <p className="mt-2 text-[0.9375rem] leading-relaxed text-[var(--color-texto-suave)]">
+          <p className="mt-2 text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-texto-suave)]">
             Leia com calma. Você pode voltar aqui sempre que quiser.
           </p>
 
@@ -207,23 +207,23 @@ export default function ConsentimentoPage() {
         */}
         <div className="absolute inset-0 bg-gradient-to-t from-[rgba(20,32,26,0.72)] via-[rgba(20,32,26,0.28)] to-[rgba(20,32,26,0.12)]" />
         <div className="relative flex h-full flex-col justify-between px-12 py-12">
-          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.2em] text-[var(--color-creme)]/80">
+          <p className="font-mono text-[length:var(--texto-micro)] uppercase tracking-[0.2em] text-[var(--color-creme)]/80">
             {'// consentimento e cuidado'}
           </p>
 
           <div className="max-w-[26rem]">
-            <p className="display text-[3rem] text-[var(--color-creme)]">
+            <p className="display text-[length:var(--texto-marca)] text-[var(--color-creme)]">
               Seus dados.
               <br />
               Sua decisão, sempre.
             </p>
-            <p className="mt-5 text-[0.9375rem] leading-relaxed text-[var(--color-creme)]/80">
+            <p className="mt-5 text-[length:var(--texto-interface)] leading-relaxed text-[var(--color-creme)]/80">
               Você lê antes de decidir, e pode voltar a esta página sempre que quiser
               rever o que aceitou.
             </p>
           </div>
 
-          <p className="text-[1.75rem] leading-tight text-[var(--color-creme)]">
+          <p className="text-[length:var(--texto-pergunta)] leading-tight text-[var(--color-creme)]">
             Obrigado por ler.
           </p>
         </div>
