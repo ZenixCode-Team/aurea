@@ -643,7 +643,52 @@ export const INDICADORES_DE_TOXICIDADE_SINTETICOS: IndicadoresDeToxicidade = {
       amostraSuficiente: true,
     },
   ],
+  /* A série FECHA com as taxas acima: 6 + 4 + 3 + 1 = 14 ocorrências, e é
+     exatamente isso que os trinta dias somam. O comentário no topo deste bloco
+     vale aqui em dobro — série sintética que não bate com o total é a maneira
+     mais rápida de alguém apresentar um gráfico e a soma não fechar na pergunta
+     da plateia.
+
+     A distribuição é irregular de propósito, com dias zerados no meio: série
+     sintética lisa desenha uma escada bonita que nenhum serviço real produz, e
+     esconde justamente o caso que a tela precisa mostrar bem — o buraco de
+     coleta. */
+  serie: serieSintetica(),
+  janelaAnterior: {
+    totalDeSessoes: 15,
+    ocorrencias: 19,
+    /* Comparável, e com a janela anterior MAIOR que a atual: no espelho a
+       variação tem que aparecer, e tem que aparecer descendo — queda é a
+       direção que a tela precisa saber desenhar sem parecer erro. */
+    comparavel: true,
+  },
 };
+
+/**
+ * Trinta dias terminando hoje, somando as 14 ocorrências das taxas acima.
+ *
+ * Gerada e não escrita à mão por dois motivos: trinta linhas literais roubam a
+ * atenção de quem lê este arquivo procurando outra coisa, e a data precisa ser
+ * relativa a HOJE — uma série com datas fixas envelhece e, um mês depois, o
+ * espelho desenha um gráfico inteiro no passado.
+ */
+function serieSintetica(): { dia: string; ocorrencias: number }[] {
+  /* Índice do dia (0 = há 29 dias) → quantas ocorrências. Soma 14. */
+  const DISTRIBUICAO: Record<number, number> = {
+    2: 1, 3: 2, 7: 1, 8: 1, 12: 3, 13: 1, 18: 1, 21: 2, 26: 1, 28: 1,
+  };
+
+  const hoje = new Date();
+  return Array.from({ length: 30 }, (_, i) => {
+    const data = new Date(hoje.getTime() - (29 - i) * 24 * 60 * 60 * 1000);
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+    return {
+      dia: `${data.getFullYear()}-${mes}-${dia}`,
+      ocorrencias: DISTRIBUICAO[i] ?? 0,
+    };
+  });
+}
 
 /** Blocos 6, 9, 10 e 11 no espelho. Números coerentes entre si: o mural repete o que
     as listas mostram, e não valores soltos que não fecham numa apresentação. */
