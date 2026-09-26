@@ -5,7 +5,12 @@
  * diferentes na mesma tela é erro de leitura esperando acontecer.
  */
 
-import type { Classificacao, SituacaoNoPainel, TipoDeEvento } from './tipos';
+import type {
+  Classificacao,
+  FuncaoProfissional,
+  SituacaoNoPainel,
+  TipoDeEvento,
+} from './tipos';
 
 const FUSO = 'America/Sao_Paulo';
 
@@ -237,7 +242,20 @@ export const ROTULO_DA_ACAO: Record<string, string> = {
   EXPORTACAO_DE_PESQUISA: 'Exportação de pesquisa',
 };
 
-export const ROTULO_DA_FUNCAO: Record<string, string> = {
+/**
+ * `Record<FuncaoProfissional, string>` e não `Record<string, string>`.
+ *
+ * A diferença não é preciosismo de tipo: com a chave frouxa, acrescentar um valor
+ * ao enum no banco e esquecer do rótulo aqui compila limpo e imprime VAZIO na
+ * tela. Foi exatamente assim que `TipoDeEvento` ficou com três telas mostrando
+ * compromisso sem nome — a API mandava `CONSULTA_MEDICA`, o mapa não tinha a
+ * chave, e nada acusou.
+ *
+ * Com a chave amarrada ao tipo, a próxima função profissional que nascer no enum
+ * QUEBRA O BUILD aqui até alguém escrever como ela se chama em português. É o
+ * lembrete no lugar certo, na hora certa, de graça.
+ */
+export const ROTULO_DA_FUNCAO: Record<FuncaoProfissional, string> = {
   MEDICO: 'Médico',
   ENFERMEIRO: 'Enfermeiro',
   TECNICO_DE_ENFERMAGEM: 'Técnico de enfermagem',
