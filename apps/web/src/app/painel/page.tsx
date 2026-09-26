@@ -33,7 +33,7 @@ import {
   juntar,
 } from '@/componentes/sistema/primitivos';
 import { ErroDaFonte, buscarPacientesDoDia } from '@/sistema/fonte';
-import { ROTULO_DA_SITUACAO } from '@/sistema/formato';
+import { ROTULO_DA_SITUACAO, formatarMedida } from '@/sistema/formato';
 import {
   ROTULO_DA_FAIXA,
   ROTULO_DO_NIVEL,
@@ -89,6 +89,36 @@ const FAIXAS = [
   { situacao: 'SEM_RESPOSTA_HOJE', cor: 'var(--color-risco-silencio)' },
   { situacao: 'VERDE', cor: 'var(--color-risco-verde)' },
 ] as const satisfies readonly { situacao: SituacaoNoPainel; cor: string }[];
+
+/**
+ * O valor que fez a classificação de HOJE disparar, em mono — o `38,9 °C` que o
+ * DC-001 pede na linha e que parecia não ter contrato.
+ *
+ * 🔴 SÓ EXISTE QUANDO A PESSOA RESPONDEU HOJE. `regrasDisparadas` traz o ÚLTIMO
+ * check-in, e para quem está em silêncio isso pode ser de semanas atrás: exibir
+ * "38,9 °C" ao lado de um paciente que não responde há vinte dias é afirmar uma
+ * febre que ninguém mediu hoje. Silêncio não é verde, e também não é a última
+ * medida conhecida.
+ *
+ * Só número: `valorObservado` também chega como texto e como booleano ("vomitou:
+ * sim"), e nenhum dos dois compara na vertical, que é a razão de a coluna existir.
+ * Entre as regras do dia, a de maior gravidade — é a que a enfermeira olha antes.
+ */
+function valorDeHoje(cartao: CartaoDoPainel): string | null {
+  if (!cartao.respondeuHoje) return null;
+
+  const numericas = (cartao.regrasDisparadas ?? []).filter(
+    (regra) => typeof regra.valorObservado === 'number',
+  );
+  if (numericas.length === 0) return null;
+
+  const peso: Record<string, number> = { VERMELHO: 3, AMARELO: 2, VERDE: 1 };
+  const pior = numericas.reduce((maior, regra) =>
+    (peso[regra.classificacao] ?? 0) > (peso[maior.classificacao] ?? 0) ? regra : maior,
+  );
+
+  return formatarMedida(pior.valorObservado as number);
+}
 
 function textoDoEstado(cartao: CartaoDoPainel): string {
   if (cartao.situacao === 'NAO_CLASSIFICADA') return 'Questionário incompleto';
@@ -441,6 +471,12 @@ export default function PaginaDePacientesDoDia() {
                               </span>
                             </span>
                           )}
+                          {/* O valor medido hoje, em mono, para comparar na vertical.
+                              Some quando a pessoa não respondeu hoje, em vez de repetir
+                              uma medida antiga como se fosse de agora. */}
+                          <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums text-[var(--color-texto)]">
+                            {valorDeHoje(cartao) ?? ''}
+                          </span>
                           <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--color-texto-fraco)]">
                             {cartao.diaDoCiclo != null ? `D${cartao.diaDoCiclo}` : 'sem dia'}
                           </span>

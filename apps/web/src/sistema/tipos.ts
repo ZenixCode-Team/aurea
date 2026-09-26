@@ -334,6 +334,19 @@ export interface CartaoDoPainel {
   readonly motivos?: readonly MotivoDaPrioridade[];
   /** Blocos 2 e 8. Opcional: espelho e API antiga não mandam. */
   readonly risco?: ResultadoDaEstratificacao;
+  /**
+   * As regras que dispararam no ÚLTIMO check-in do paciente — com o valor que as
+   * fez disparar.
+   *
+   * Vem da API desde sempre (`rotas/painel.ts`, `lerRegrasDisparadas`) e o tipo não
+   * declarava, então o front descartava. Era isso, e não uma lacuna de contrato, que
+   * fazia o DC-001 parecer impossível de atender: o `38,9 °C` em mono que ele pede
+   * na linha da fila já estava chegando pronto.
+   *
+   * ⚠️ "último check-in" NÃO é "hoje". Para quem está sem responder, estas regras
+   * podem ser de semanas atrás — ver `valorDeHoje`.
+   */
+  readonly regrasDisparadas?: readonly RegraDisparada[];
 }
 
 export interface ResumoDoPainel {
