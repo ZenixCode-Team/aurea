@@ -93,7 +93,8 @@ export type FuncaoProfissional =
   | 'ENFERMEIRO'
   | 'TECNICO_DE_ENFERMAGEM'
   | 'NUTRICIONISTA'
-  | 'PSICOLOGO';
+  | 'PSICOLOGO'
+  | 'FARMACEUTICO';
 
 export interface Contato {
   readonly id: string;

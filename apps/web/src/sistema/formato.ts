@@ -285,6 +285,7 @@ export const ROTULO_DA_FUNCAO: Record<FuncaoProfissional, string> = {
   TECNICO_DE_ENFERMAGEM: 'Técnico de enfermagem',
   NUTRICIONISTA: 'Nutricionista',
   PSICOLOGO: 'Psicólogo',
+  FARMACEUTICO: 'Farmacêutico',
 };
 
 /**

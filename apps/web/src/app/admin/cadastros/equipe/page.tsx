@@ -86,6 +86,7 @@ const OPCOES_DE_FUNCAO: readonly FuncaoProfissional[] = [
   'TECNICO_DE_ENFERMAGEM',
   'NUTRICIONISTA',
   'PSICOLOGO',
+  'FARMACEUTICO',
 ];
 
 interface DefinicaoDePermissao {
