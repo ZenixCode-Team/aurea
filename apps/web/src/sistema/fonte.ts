@@ -535,6 +535,31 @@ interface HistoricoCruDaApi {
     readonly telefone: string;
     readonly relacao: string | null;
   }[];
+  /* O contexto social e as três listas do plantão. A API manda desde sempre; o
+     tipo não declarava, então o mapeamento abaixo não tinha de onde copiar. */
+  readonly moraSozinho?: boolean;
+  readonly dificuldadeDeTransporte?: boolean;
+  readonly temCuidador?: boolean;
+  readonly contextoSocialAvaliadoEm?: string | null;
+  readonly barreiras?: readonly {
+    readonly id: string;
+    readonly tipo: string;
+    readonly descricao: string | null;
+    readonly criadaEm: string;
+  }[];
+  readonly pendencias?: readonly {
+    readonly id: string;
+    readonly tipo: string;
+    readonly descricao: string | null;
+    readonly referenteA: string;
+  }[];
+  readonly internacoes?: readonly {
+    readonly id: string;
+    readonly motivo: string;
+    readonly local: string | null;
+    readonly iniciadaEm: string;
+    readonly altaEm: string | null;
+  }[];
   readonly prescricoes: readonly {
     readonly id: string;
     readonly posologia: string;
@@ -678,6 +703,31 @@ export async function buscarHistoricoNoPainel(
         relacao: contato.relacao,
         deEmergencia: contato.tipo === 'CONTATO_DE_EMERGENCIA',
       })),
+      /*
+       * 🔴 ESTES SETE CAMPOS CHEGAVAM DA API E ERAM JOGADOS FORA AQUI.
+       *
+       * A tela de registro do plantão mostrava as três listas sempre vazias — um
+       * paciente com barreira aberta e internação em curso aparecia como se não
+       * tivesse nenhuma.
+       *
+       * E o contexto social era pior que exibição: a tela faz
+       * `useState(paciente.moraSozinho ?? false)`. Sem o campo, o estado nascia
+       * `false`, e salvar qualquer coisa naquela tela gravava `false` POR CIMA do
+       * valor verdadeiro. Quem mora sozinho, não tem cuidador ou tem dificuldade
+       * de transporte voltava a constar como se não tivesse — e esses três fatos
+       * pesam na estratificação de risco que ordena a fila.
+       *
+       * Perda de dado clínico real, não divergência de nome. Achado do agente que
+       * portou a tela para o app; conferido contra a API rodando, que manda os
+       * sete desde sempre.
+       */
+      moraSozinho: cru.moraSozinho,
+      dificuldadeDeTransporte: cru.dificuldadeDeTransporte,
+      temCuidador: cru.temCuidador,
+      contextoSocialAvaliadoEm: cru.contextoSocialAvaliadoEm ?? null,
+      barreiras: cru.barreiras ?? [],
+      pendencias: cru.pendencias ?? [],
+      internacoes: cru.internacoes ?? [],
     },
     /* Receitas em vigor primeiro. A API já devolve nessa ordem; repetir a regra aqui
        seria duas verdades sobre a mesma coisa. */
