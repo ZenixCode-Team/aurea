@@ -17,6 +17,7 @@ import {
   solicitacaoDaFila,
   solicitacaoDoPaciente,
 } from './contratos-da-api';
+import { ehSomenteData, formatarData } from './formato';
 
 /* Resposta real de GET /painel/solicitacoes-de-contato, com o `aguardando` que a
    rota manda junto do envelope. */
@@ -114,5 +115,28 @@ describe('solicitações do próprio paciente', () => {
         new Date(primeira.criadaEm),
       ),
     ).not.toThrow();
+  });
+});
+
+/* ==========================================================================
+   Datas que a API manda como instante, mas que são dia civil
+   ========================================================================== */
+
+describe('dia civil vindo como meia-noite UTC', () => {
+  it('não perde um dia na conversão para Brasília', () => {
+    /* 🔴 Coluna `@db.Date` sai do Prisma como `T00:00:00.000Z`. Meia-noite em UTC
+       é 21h do dia ANTERIOR em São Paulo: "tratamento amanhã" aparecia com a data
+       de hoje, e a idade calculada a partir do nascimento saía errada na virada. */
+    expect(formatarData('2026-09-26T00:00:00.000Z')).toBe('26/09/2026');
+    expect(formatarData('2026-09-26')).toBe('26/09/2026');
+  });
+
+  it('não mexe em instante de verdade', () => {
+    expect(formatarData('2026-09-26T14:30:00.000Z')).toBe('26/09/2026');
+  });
+
+  it('reconhece o dia civil para não imprimir uma hora que ninguém registrou', () => {
+    expect(ehSomenteData('2026-09-26T00:00:00.000Z')).toBe(true);
+    expect(ehSomenteData('2026-09-26T14:30:00.000Z')).toBe(false);
   });
 });

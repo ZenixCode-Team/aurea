@@ -17,8 +17,27 @@ const FUSO = 'America/Sao_Paulo';
 /** `2026-07-30` — dia civil, sem hora. Diferente de um instante. */
 const SOMENTE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * `2026-07-30T00:00:00.000Z` — o MESMO dia civil, do jeito que a API manda.
+ *
+ * 🔴 Coluna `@db.Date` não tem hora, mas o Prisma a serializa como instante à
+ * meia-noite UTC. Só `SOMENTE_DATA` era reconhecido aqui, então este formato caía
+ * no `new Date(iso)` cru: meia-noite em UTC é 21h do dia ANTERIOR em Brasília, e
+ * a tela mostrava o dia errado. "Tratamento amanhã" aparecia com a data de hoje.
+ *
+ * Vale para tudo que é `@db.Date` no schema: data de nascimento (e portanto a
+ * idade), início e fim de tratamento, internação, previsão da próxima sessão,
+ * data de referência da pendência.
+ *
+ * A heurística é segura porque um instante REAL gravado exatamente em
+ * `00:00:00.000Z` não existe neste produto — check-in, classificação e
+ * atendimento carregam a hora em que aconteceram. E mesmo que existisse, o efeito
+ * seria mostrar a data certa em vez de um dia a menos.
+ */
+const MEIA_NOITE_UTC = /^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/;
+
 export function ehSomenteData(iso: string): boolean {
-  return SOMENTE_DATA.test(iso);
+  return SOMENTE_DATA.test(iso) || MEIA_NOITE_UTC.test(iso);
 }
 
 /**
@@ -29,7 +48,12 @@ export function ehSomenteData(iso: string): boolean {
  * o dia civil ao meio-dia local, nenhum fuso do mundo muda a data.
  */
 function paraData(iso: string): Date {
-  return new Date(SOMENTE_DATA.test(iso) ? `${iso}T12:00:00` : iso);
+  if (SOMENTE_DATA.test(iso)) return new Date(`${iso}T12:00:00`);
+  /* Dia civil que chegou como instante: ancora no meio-dia local, igual ao de
+     cima. Sem isto o dia escorrega para trás em qualquer fuso a oeste de
+     Greenwich, que é onde este produto roda. */
+  if (MEIA_NOITE_UTC.test(iso)) return new Date(`${iso.slice(0, 10)}T12:00:00`);
+  return new Date(iso);
 }
 
 export function formatarData(iso: string): string {
