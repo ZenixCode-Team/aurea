@@ -1,4 +1,4 @@
-import type { ConjuntoDeLimiares, Operador, Sintoma } from '@aurea/contratos';
+import { ARVORE_DE_TRIAGEM, type ConjuntoDeLimiares, type Operador, type Sintoma } from '@aurea/contratos';
 import { conferirIntegridadeDoConjunto } from '@aurea/triagem';
 import { prisma } from '../prisma.js';
 import { ErroDaApi, naoEncontrado } from '../erros.js';
@@ -109,7 +109,8 @@ function montar(registro: RegistroComRegras): ConjuntoDeLimiares {
  */
 export async function ativarConjunto(id: string): Promise<void> {
   const conjunto = await carregarConjuntoPorId(id);
-  const problemas = conferirIntegridadeDoConjunto(conjunto);
+  // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
+  const problemas = conferirIntegridadeDoConjunto(conjunto, ARVORE_DE_TRIAGEM);
 
   if (problemas.length > 0) {
     throw new ErroDaApi(422, 'Conjunto incoerente com a árvore de triagem.', problemas);

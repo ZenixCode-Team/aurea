@@ -6,6 +6,7 @@ import {
   piorEntre,
   CLASSIFICACOES,
   type AjusteDaPolitica,
+  type ArvoreDeTriagem,
   type Classificacao,
   type ClassificacaoPorSintoma,
   type ConjuntoDeLimiares,
@@ -48,11 +49,16 @@ type ValorObservado = number | string | boolean | null;
  *
  * O motor não conhece febre, diarreia nem neutropenia. Ele compara valores contra cortes
  * que vieram da tabela. Todo o conhecimento clínico está no conjunto de limiares.
+ *
+ * A árvore chega por parâmetro, não como constante fixa: quem chama já misturou os
+ * campos base com o que o admin cadastrou (`montarArvore`), e o motor não precisa
+ * saber a diferença — só a validação de completude, que já respeita `obrigatoria`.
  */
 export function classificar(
   respostas: readonly RespostaCrua[],
   conjunto: ConjuntoDeLimiares,
   contexto: ContextoDaClassificacao,
+  arvore: ArvoreDeTriagem,
 ): SaidaDaClassificacao {
   const sintomasRespondidos = [...new Set(respostas.map((resposta) => resposta.sintoma))];
 
@@ -109,7 +115,7 @@ export function classificar(
      * mais seguro — recusar a classificação nesse caso silenciaria um vermelho real.
      * Por isso a conferência de completude só vale quando nada disparou.
      */
-    if (disparadas.length === 0 && !ramoCompleto(sintoma, indice)) {
+    if (disparadas.length === 0 && !ramoCompleto(sintoma, indice, arvore)) {
       incompletos.push(sintoma);
       continue;
     }
@@ -161,9 +167,13 @@ export function classificar(
  * Um ramo está completo quando a porta foi respondida e, se ela abriu, todos os
  * detalhes que ela liberou também têm resposta. Ramo com a porta em "não" está
  * completo com uma resposta só — é o que torna o check-in diário viável.
+ *
+ * Pergunta cadastrada (`obrigatoria: false`) nunca entra nessa conta: ela é opcional
+ * por definição, e um rascunho de check-in aberto antes dela existir não pode ser
+ * recusado por completude.
  */
-function ramoCompleto(sintoma: Sintoma, indice: Map<string, ValorObservado>): boolean {
-  const ramo = buscarRamo(sintoma);
+function ramoCompleto(sintoma: Sintoma, indice: Map<string, ValorObservado>, arvore: ArvoreDeTriagem): boolean {
+  const ramo = buscarRamo(sintoma, arvore);
   const porta = indice.get(chave(sintoma, ramo.porta.campo));
 
   if (porta === undefined) return false;
@@ -171,6 +181,7 @@ function ramoCompleto(sintoma: Sintoma, indice: Map<string, ValorObservado>): bo
 
   for (const definicao of camposDoRamo(ramo)) {
     if (definicao.campo === ramo.porta.campo) continue;
+    if (definicao.obrigatoria === false) continue;
 
     if (definicao.dependeDe) {
       const dependencia = indice.get(chave(sintoma, definicao.dependeDe.campo));
@@ -317,11 +328,14 @@ function naoRespondidos(
  * Roda antes de publicar um conjunto: regra apontando para campo inexistente nunca
  * dispara, e o efeito é um corte que a equipe acha que está valendo e não está.
  */
-export function conferirIntegridadeDoConjunto(conjunto: ConjuntoDeLimiares): string[] {
+export function conferirIntegridadeDoConjunto(
+  conjunto: ConjuntoDeLimiares,
+  arvore: ArvoreDeTriagem,
+): string[] {
   const problemas: string[] = [];
 
   for (const regra of conjunto.regras) {
-    const definicao = buscarCampo(regra.sintoma, regra.campo);
+    const definicao = buscarCampo(regra.sintoma, regra.campo, arvore);
 
     if (!definicao) {
       problemas.push(`Regra ${regra.id}: campo "${regra.campo}" não existe em ${regra.sintoma}.`);

@@ -1,4 +1,4 @@
-import type { Classificacao, Sintoma } from '@aurea/contratos';
+import { ARVORE_DE_TRIAGEM, type Classificacao, type Sintoma } from '@aurea/contratos';
 import { classificar, type RespostaCrua } from '@aurea/triagem';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../prisma.js';
@@ -77,11 +77,17 @@ export async function classificarSessao(
 
   const momento = sessao.concluidaEm ?? sessao.iniciadaEm;
 
-  const saida = classificar(respostas, conjunto, {
-    diaDoCiclo: sessao.ciclo ? calcularDia(sessao.ciclo.sessaoRealizadaEm, momento) : null,
-    protocoloId: sessao.ciclo?.tratamento.protocoloId ?? null,
-    sessaoAbandonada: sessao.estado !== 'CONCLUIDA',
-  });
+  const saida = classificar(
+    respostas,
+    conjunto,
+    {
+      diaDoCiclo: sessao.ciclo ? calcularDia(sessao.ciclo.sessaoRealizadaEm, momento) : null,
+      protocoloId: sessao.ciclo?.tratamento.protocoloId ?? null,
+      sessaoAbandonada: sessao.estado !== 'CONCLUIDA',
+    },
+    // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
+    ARVORE_DE_TRIAGEM,
+  );
 
   const comum = {
     sessaoId,

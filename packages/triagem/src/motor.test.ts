@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ConjuntoDeLimiares, RegraDeLimiar } from '@aurea/contratos';
+import { ARVORE_DE_TRIAGEM, montarArvore, type ConjuntoDeLimiares, type RegraDeLimiar } from '@aurea/contratos';
 import { classificar, conferirIntegridadeDoConjunto, type RespostaCrua } from './motor.js';
 
 /**
@@ -65,7 +65,7 @@ describe('classificar', () => {
       { sintoma: 'FEBRE', campo: 'apresentouFebre', valorBooleano: false },
     ];
 
-    const saida = classificar(respostas, conjunto(cortesDeFebre), contextoPadrao);
+    const saida = classificar(respostas, conjunto(cortesDeFebre), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     expect(saida.situacao).toBe('CLASSIFICADA');
     if (saida.situacao !== 'CLASSIFICADA') return;
@@ -80,7 +80,7 @@ describe('classificar', () => {
       { sintoma: 'FEBRE', campo: 'usouAntitermico', valorBooleano: false },
     ];
 
-    const saida = classificar(respostas, conjunto(cortesDeFebre), contextoPadrao);
+    const saida = classificar(respostas, conjunto(cortesDeFebre), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
     expect(saida.resultado).toBe('VERMELHO');
@@ -97,7 +97,7 @@ describe('classificar', () => {
       { sintoma: 'FEBRE', campo: 'usouAntitermico', valorBooleano: false },
     ];
 
-    const saida = classificar(respostas, conjunto(cortesDeFebre), contextoPadrao);
+    const saida = classificar(respostas, conjunto(cortesDeFebre), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
     expect(saida.resultado).toBe('VERDE');
@@ -114,6 +114,7 @@ describe('classificar', () => {
       respostas,
       conjunto(cortesDeFebre, { efeitoDoAntitermico: 'ELEVAR_UM_NIVEL' }),
       contextoPadrao,
+      ARVORE_DE_TRIAGEM,
     );
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
@@ -132,6 +133,7 @@ describe('classificar', () => {
       respostas,
       conjunto(cortesDeFebre, { efeitoDoAntitermico: 'ELEVAR_UM_NIVEL' }),
       contextoPadrao,
+      ARVORE_DE_TRIAGEM,
     );
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
@@ -165,8 +167,9 @@ describe('classificar', () => {
       respostas,
       conjunto(regras, { combinacao: 'DOIS_AMARELOS_VIRAM_VERMELHO' }),
       contextoPadrao,
+      ARVORE_DE_TRIAGEM,
     );
-    const semSoma = classificar(respostas, conjunto(regras), contextoPadrao);
+    const semSoma = classificar(respostas, conjunto(regras), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     if (comSoma.situacao !== 'CLASSIFICADA' || semSoma.situacao !== 'CLASSIFICADA') {
       throw new Error('esperava classificação');
@@ -203,7 +206,7 @@ describe('classificar', () => {
       { sintoma: 'NAUSEA_VOMITO', campo: 'consegueComer', valorBooleano: false },
     ];
 
-    const saida = classificar(respostas, conjunto(regras), contextoPadrao);
+    const saida = classificar(respostas, conjunto(regras), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
     expect(saida.resultado).toBe('VERMELHO');
@@ -230,8 +233,8 @@ describe('classificar', () => {
       { sintoma: 'FALTA_DE_AR', campo: 'esforco', valorTexto: 'AO_CAMINHAR' },
     ];
 
-    const grave = classificar(emRepouso, conjunto(regras), contextoPadrao);
-    const leve = classificar(aoCaminhar, conjunto(regras), contextoPadrao);
+    const grave = classificar(emRepouso, conjunto(regras), contextoPadrao, ARVORE_DE_TRIAGEM);
+    const leve = classificar(aoCaminhar, conjunto(regras), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     if (grave.situacao !== 'CLASSIFICADA' || leve.situacao !== 'CLASSIFICADA') {
       throw new Error('esperava classificação');
@@ -262,19 +265,19 @@ describe('classificar', () => {
     ];
 
     it('aplica dentro da janela', () => {
-      const saida = classificar(respostas, conjunto(regras), { ...contextoPadrao, diaDoCiclo: 10 });
+      const saida = classificar(respostas, conjunto(regras), { ...contextoPadrao, diaDoCiclo: 10 }, ARVORE_DE_TRIAGEM);
       if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
       expect(saida.resultado).toBe('VERMELHO');
     });
 
     it('não aplica fora da janela', () => {
-      const saida = classificar(respostas, conjunto(regras), { ...contextoPadrao, diaDoCiclo: 2 });
+      const saida = classificar(respostas, conjunto(regras), { ...contextoPadrao, diaDoCiclo: 2 }, ARVORE_DE_TRIAGEM);
       if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
       expect(saida.resultado).toBe('VERDE');
     });
 
     it('não aplica quando o paciente não tem ciclo aberto', () => {
-      const saida = classificar(respostas, conjunto(regras), { ...contextoPadrao, diaDoCiclo: null });
+      const saida = classificar(respostas, conjunto(regras), { ...contextoPadrao, diaDoCiclo: null }, ARVORE_DE_TRIAGEM);
       if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
       expect(saida.resultado).toBe('VERDE');
     });
@@ -299,11 +302,13 @@ describe('classificar', () => {
       { sintoma: 'DOR', campo: 'intensidade', valorNumerico: 9 },
     ];
 
-    const noProtocoloA = classificar(respostas, conjunto(regras), contextoPadrao);
-    const noProtocoloB = classificar(respostas, conjunto(regras), {
-      ...contextoPadrao,
-      protocoloId: 'protocolo-b',
-    });
+    const noProtocoloA = classificar(respostas, conjunto(regras), contextoPadrao, ARVORE_DE_TRIAGEM);
+    const noProtocoloB = classificar(
+      respostas,
+      conjunto(regras),
+      { ...contextoPadrao, protocoloId: 'protocolo-b' },
+      ARVORE_DE_TRIAGEM,
+    );
 
     if (noProtocoloA.situacao !== 'CLASSIFICADA' || noProtocoloB.situacao !== 'CLASSIFICADA') {
       throw new Error('esperava classificação');
@@ -319,10 +324,12 @@ describe('classificar', () => {
     ];
 
     it('não classifica quando a política é NAO_CLASSIFICAR', () => {
-      const saida = classificar(respostas, conjunto(cortesDeFebre), {
-        ...contextoPadrao,
-        sessaoAbandonada: true,
-      });
+      const saida = classificar(
+        respostas,
+        conjunto(cortesDeFebre),
+        { ...contextoPadrao, sessaoAbandonada: true },
+        ARVORE_DE_TRIAGEM,
+      );
 
       expect(saida.situacao).toBe('NAO_CLASSIFICADA');
       if (saida.situacao !== 'NAO_CLASSIFICADA') return;
@@ -334,6 +341,7 @@ describe('classificar', () => {
         respostas,
         conjunto(cortesDeFebre, { tratamentoDeAbandono: 'PIOR_DOS_RESPONDIDOS' }),
         { ...contextoPadrao, sessaoAbandonada: true },
+        ARVORE_DE_TRIAGEM,
       );
 
       if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
@@ -351,7 +359,7 @@ describe('classificar', () => {
       { sintoma: 'FEBRE', campo: 'apresentouFebre', valorBooleano: false },
     ];
 
-    const saida = classificar(respostas, conjunto(regras), contextoPadrao);
+    const saida = classificar(respostas, conjunto(regras), contextoPadrao, ARVORE_DE_TRIAGEM);
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
     expect(saida.explicacao.sintomasNaoRespondidos).toEqual(['DOR']);
@@ -362,6 +370,7 @@ describe('classificar', () => {
       [{ sintoma: 'FEBRE', campo: 'apresentouFebre', valorBooleano: false }],
       conjunto(cortesDeFebre),
       contextoPadrao,
+      ARVORE_DE_TRIAGEM,
     );
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
@@ -371,12 +380,13 @@ describe('classificar', () => {
 
 describe('conferirIntegridadeDoConjunto', () => {
   it('aprova conjunto coerente com a árvore', () => {
-    expect(conferirIntegridadeDoConjunto(conjunto(cortesDeFebre))).toEqual([]);
+    expect(conferirIntegridadeDoConjunto(conjunto(cortesDeFebre), ARVORE_DE_TRIAGEM)).toEqual([]);
   });
 
   it('reprova regra que aponta para campo inexistente', () => {
     const problemas = conferirIntegridadeDoConjunto(
       conjunto([regra({ id: 'fantasma', sintoma: 'FEBRE', campo: 'temperaturaAxilar' })]),
+      ARVORE_DE_TRIAGEM,
     );
 
     expect(problemas).toHaveLength(1);
@@ -394,6 +404,7 @@ describe('conferirIntegridadeDoConjunto', () => {
           valor: 1,
         }),
       ]),
+      ARVORE_DE_TRIAGEM,
     );
 
     expect(problemas.some((problema) => problema.includes('exige campo numérico'))).toBe(true);
@@ -410,6 +421,7 @@ describe('conferirIntegridadeDoConjunto', () => {
           valoresDeTexto: ['DEITADO'],
         }),
       ]),
+      ARVORE_DE_TRIAGEM,
     );
 
     expect(problemas.some((problema) => problema.includes('fora da lista'))).toBe(true);
@@ -436,6 +448,7 @@ describe('🔴 4 do QA — ausência não pode virar verde', () => {
       [{ sintoma: 'FEBRE', campo: 'apresentouFebre', valorBooleano: true }],
       conjunto(cortes, { tratamentoDeAbandono: 'PIOR_DOS_RESPONDIDOS' }),
       { ...contextoPadrao, sessaoAbandonada: true },
+      ARVORE_DE_TRIAGEM,
     );
 
     expect(saida.situacao).toBe('NAO_CLASSIFICADA');
@@ -451,6 +464,7 @@ describe('🔴 4 do QA — ausência não pode virar verde', () => {
       ],
       conjunto(cortes, { tratamentoDeAbandono: 'PIOR_DOS_RESPONDIDOS' }),
       { ...contextoPadrao, sessaoAbandonada: true },
+      ARVORE_DE_TRIAGEM,
     );
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
@@ -462,6 +476,7 @@ describe('🔴 4 do QA — ausência não pode virar verde', () => {
       [{ sintoma: 'FEBRE', campo: 'apresentouFebre', valorBooleano: false }],
       conjunto(cortes, { tratamentoDeAbandono: 'PIOR_DOS_RESPONDIDOS' }),
       { ...contextoPadrao, sessaoAbandonada: true },
+      ARVORE_DE_TRIAGEM,
     );
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
@@ -476,9 +491,80 @@ describe('🔴 4 do QA — ausência não pode virar verde', () => {
       ],
       conjunto(cortes, { tratamentoDeAbandono: 'PIOR_DOS_RESPONDIDOS' }),
       { ...contextoPadrao, sessaoAbandonada: true },
+      ARVORE_DE_TRIAGEM,
     );
 
     if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
     expect(saida.explicacao.sintomasNaoRespondidos).toContain('DIARREIA');
+  });
+});
+
+/**
+ * A árvore deixa de ser fixa: chega como parâmetro, com o que o admin cadastrou já
+ * misturado aos campos base por `montarArvore`. O motor não pode saber a diferença —
+ * só a validação de completude (via `obrigatoria`) muda de comportamento.
+ */
+describe('perguntas cadastradas no motor', () => {
+  const arvore = montarArvore(ARVORE_DE_TRIAGEM, [
+    {
+      campo: 'cad_calafrio1',
+      sintoma: 'FEBRE',
+      pergunta: 'Teve calafrios com tremedeira?',
+      tipo: 'BOOLEANO',
+      dependeDe: { campo: 'apresentouFebre', valor: true },
+      ordem: 0,
+      ativa: true,
+    },
+  ]);
+
+  const febreSemCadastrada = [
+    { sintoma: 'FEBRE', campo: 'apresentouFebre', valorBooleano: true },
+    { sintoma: 'FEBRE', campo: 'temperaturaMaxima', valorNumerico: 37.2 },
+    { sintoma: 'FEBRE', campo: 'usouAntitermico', valorBooleano: false },
+  ] as const;
+
+  it('ramo sem a cadastrada respondida continua completo', () => {
+    const saida = classificar(febreSemCadastrada, conjunto([]), contextoPadrao, arvore);
+    expect(saida.situacao).not.toBe('NAO_CLASSIFICADA');
+  });
+
+  it('regra sobre a cadastrada dispara', () => {
+    const regraSobreCadastrada = regra({
+      id: 'calafrio-amarelo',
+      sintoma: 'FEBRE',
+      campo: 'cad_calafrio1',
+      operador: 'E_VERDADEIRO',
+      classificacao: 'AMARELO',
+    });
+
+    const saida = classificar(
+      [...febreSemCadastrada, { sintoma: 'FEBRE', campo: 'cad_calafrio1', valorBooleano: true }],
+      conjunto([regraSobreCadastrada]),
+      contextoPadrao,
+      arvore,
+    );
+
+    if (saida.situacao !== 'CLASSIFICADA') throw new Error('esperava classificação');
+    const febre = saida.explicacao.porSintoma.find((item) => item.sintoma === 'FEBRE');
+    expect(febre?.regrasDisparadas[0]).toMatchObject({
+      regraId: 'calafrio-amarelo',
+      campo: 'cad_calafrio1',
+      classificacao: 'AMARELO',
+    });
+  });
+
+  it('integridade aceita regra sobre cadastrada e recusa sobre campo que sumiu', () => {
+    const regraSobreCadastrada = regra({
+      id: 'calafrio-amarelo',
+      sintoma: 'FEBRE',
+      campo: 'cad_calafrio1',
+      operador: 'E_VERDADEIRO',
+      classificacao: 'AMARELO',
+    });
+
+    expect(conferirIntegridadeDoConjunto(conjunto([regraSobreCadastrada]), arvore)).toEqual([]);
+    expect(
+      conferirIntegridadeDoConjunto(conjunto([regraSobreCadastrada]), ARVORE_DE_TRIAGEM),
+    ).toHaveLength(1);
   });
 });

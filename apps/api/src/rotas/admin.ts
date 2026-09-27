@@ -102,7 +102,8 @@ export async function rotasDeAdmin(app: FastifyInstance) {
       // A frase em português é o que o orientador confere. Ninguém revisa corte
       // clínico lendo operador e valor soltos.
       regras: conjunto.regras.map((regra) => ({ ...regra, descricao: descreverRegra(regra) })),
-      problemasDeIntegridade: conferirIntegridadeDoConjunto(conjunto),
+      // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
+      problemasDeIntegridade: conferirIntegridadeDoConjunto(conjunto, ARVORE_DE_TRIAGEM),
     };
   });
 
@@ -150,7 +151,8 @@ export async function rotasDeAdmin(app: FastifyInstance) {
       })),
     };
 
-    const problemas = conferirIntegridadeDoConjunto(paraConferir);
+    // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
+    const problemas = conferirIntegridadeDoConjunto(paraConferir, ARVORE_DE_TRIAGEM);
     if (problemas.length > 0) {
       throw new ErroDaApi(422, 'Conjunto incoerente com a árvore de triagem.', problemas);
     }
