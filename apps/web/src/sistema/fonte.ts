@@ -1351,3 +1351,25 @@ export async function buscarPrescricoes(pacienteId: string): Promise<readonly Pr
   if (!usandoApi) return [];
   return chamar<readonly PrescricaoCadastrada[]>(`/admin/pacientes/${pacienteId}/prescricoes`);
 }
+
+/**
+ * Substitui a lista de permissões de uma conta que JÁ EXISTE.
+ *
+ * `PATCH /admin/usuarios/:id/permissoes` existe desde a Onda F e nenhuma tela a
+ * chamava — dava para criar conta com permissões e nunca para mudá-las depois. Isso
+ * virou impeditivo real quando `VALIDAR_ALGORITMO` nasceu: os médicos que precisam dela
+ * já estão cadastrados, e sem edição a permissão nova seria inalcançável para eles.
+ *
+ * A lista é o estado FINAL desejado, não um incremento: o servidor revoga o que saiu e
+ * concede o que entrou, guardando a trilha de quem concedeu e quando.
+ */
+export async function substituirPermissoes(
+  usuarioId: string,
+  permissoes: readonly Permissao[],
+): Promise<void> {
+  if (!usandoApi) return;
+  await chamar<unknown>(`/admin/usuarios/${usuarioId}/permissoes`, {
+    metodo: 'PATCH',
+    corpo: { permissoes },
+  });
+}

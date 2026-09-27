@@ -41,6 +41,7 @@ import {
   ErroDaFonte,
   buscarEquipe,
   criarProfissional,
+  substituirPermissoes,
   type PessoaDaEquipe,
 } from '@/sistema/fonte';
 import type { FuncaoProfissional, Permissao } from '@/sistema/tipos';
@@ -109,6 +110,12 @@ const PERMISSOES: readonly DefinicaoDePermissao[] = [
     permissao: 'EXPORTAR_CONJUNTO_DE_PESQUISA',
     rotulo: 'Exportar conjunto de pesquisa',
     explicacao: 'Exporta dados anonimizados para pesquisa.',
+  },
+  {
+    permissao: 'VALIDAR_ALGORITMO',
+    rotulo: 'Validar algoritmo clinicamente',
+    explicacao:
+      'Assina que os cortes de um conjunto estão clinicamente certos. Exige ficha de profissional de saúde — é responsabilidade técnica, não operacional.',
   },
 ];
 
@@ -190,6 +197,15 @@ export default function PaginaDeEquipe() {
   const [erros, setErros] = useState<ErrosDoFormulario>({});
   const [enviando, setEnviando] = useState(false);
   const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
+  /**
+   * Quem está com as permissões abertas para edição.
+   *
+   * Separado do formulário de criação de propósito: criar conta e repermissionar conta
+   * existente são atos diferentes, e o segundo não pede nome, e-mail nem senha. Misturar
+   * os dois num modal só obrigaria a inventar valores para campos que não se aplicam.
+   */
+  const [emEdicao, setEmEdicao] = useState<PessoaDaEquipe | null>(null);
+  const [permissoesEmEdicao, setPermissoesEmEdicao] = useState<readonly Permissao[]>([]);
 
   useEffect(() => {
     carregar();
@@ -216,6 +232,48 @@ export default function PaginaDeEquipe() {
   function fecharModal() {
     if (enviando) return;
     setModalAberto(false);
+  }
+
+  function abrirPermissoes(pessoa: PessoaDaEquipe) {
+    setEmEdicao(pessoa);
+    setPermissoesEmEdicao(pessoa.permissoes);
+    setErros({});
+    setErroDoEnvio(null);
+  }
+
+  function fecharPermissoes() {
+    if (enviando) return;
+    setEmEdicao(null);
+  }
+
+  function alternarPermissaoEmEdicao(permissao: Permissao) {
+    setPermissoesEmEdicao((atual) =>
+      atual.includes(permissao)
+        ? atual.filter((item) => item !== permissao)
+        : [...atual, permissao],
+    );
+  }
+
+  async function salvarPermissoes() {
+    if (!emEdicao) return;
+    if (temConflito(permissoesEmEdicao)) return;
+
+    setEnviando(true);
+    setErroDoEnvio(null);
+
+    try {
+      await substituirPermissoes(emEdicao.usuarioId, permissoesEmEdicao);
+      await carregar();
+      setEmEdicao(null);
+    } catch (erro) {
+      setErroDoEnvio(
+        erro instanceof ErroDaFonte
+          ? erro.message
+          : 'Não foi possível salvar as permissões. Tente novamente.',
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
 
   function alternarPermissao(permissao: Permissao) {
@@ -339,6 +397,7 @@ export default function PaginaDeEquipe() {
                   { rotulo: 'Função', largura: '10rem' },
                   { rotulo: 'Registro do conselho', largura: '12rem' },
                   { rotulo: 'E-mail' },
+                  { rotulo: 'Permissões', largura: '11rem' },
                 ]} />
               <tbody>
                 {/*
@@ -353,6 +412,20 @@ export default function PaginaDeEquipe() {
                     <Celula>{pessoa.funcao ? ROTULO_DA_FUNCAO[pessoa.funcao] : '—'}</Celula>
                     <Celula mono>{pessoa.registroDoConselho ?? '—'}</Celula>
                     <Celula>{pessoa.email ?? '—'}</Celula>
+                    <Celula>
+                      {/* O número diz o que a linha não dizia: conta com zero permissão
+                          entra no sistema e não encontra nada. E é daqui que a permissão
+                          de validação clínica chega a quem já está cadastrado. */}
+                      <Botao
+                        variante="discreto"
+                        tamanho="compacto"
+                        onClick={() => abrirPermissoes(pessoa)}
+                      >
+                        {pessoa.permissoes.length === 0
+                          ? 'Nenhuma — conceder'
+                          : `${pessoa.permissoes.length} — editar`}
+                      </Botao>
+                    </Celula>
                   </LinhaDaTabela>
                 ))}
               </tbody>
@@ -360,6 +433,72 @@ export default function PaginaDeEquipe() {
           </Bloco>
         </>
       )}
+
+      {/*
+        Modal separado do de criação. Repermissionar não pede nome, e-mail nem senha, e
+        o conflito entre editar algoritmo e atender plantão é o MESMO — a API recusa a
+        combinação com 403 nos dois caminhos, e a tela avisa antes nos dois.
+      */}
+      <Modal
+        aberto={emEdicao !== null}
+        titulo={`Permissões de ${emEdicao?.nome ?? emEdicao?.email ?? 'conta sem ficha'}`}
+        descricao="A lista marcada é o estado final: o que você desmarcar é revogado, com registro de quem mudou e quando."
+        aoFechar={fecharPermissoes}
+        rodape={
+          <>
+            <Botao variante="secundario" onClick={fecharPermissoes} disabled={enviando}>
+              Cancelar
+            </Botao>
+            <Botao
+              onClick={() => void salvarPermissoes()}
+              disabled={enviando || temConflito(permissoesEmEdicao)}
+            >
+              {enviando ? 'Salvando…' : 'Salvar permissões'}
+            </Botao>
+          </>
+        }
+      >
+        <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto pr-1">
+          {/* Validar algoritmo exige ficha de profissional de saúde no servidor. Conta
+              sem ficha pode receber a permissão e ainda tomaria 403 — dizer isso aqui
+              evita que alguém conclua que a permissão está quebrada. */}
+          {emEdicao?.profissionalId === null && (
+            <Aviso tom="atencao" titulo="Conta sem ficha de profissional">
+              Validar algoritmo clinicamente também exige ficha de profissional de saúde.
+              Esta conta não tem uma, então a permissão não bastaria: ela continuaria
+              recebendo 403 ao assinar.
+            </Aviso>
+          )}
+
+          {PERMISSOES.map(({ permissao, rotulo, explicacao }) => (
+            <label key={permissao} className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-superficie-invertida)]"
+                checked={permissoesEmEdicao.includes(permissao)}
+                onChange={() => alternarPermissaoEmEdicao(permissao)}
+              />
+              <span>
+                <span className="block text-sm font-medium text-[var(--color-texto)]">{rotulo}</span>
+                <span className="block text-xs text-[var(--color-texto-suave)]">{explicacao}</span>
+              </span>
+            </label>
+          ))}
+
+          {temConflito(permissoesEmEdicao) && (
+            <Aviso tom="atencao" titulo="Conflito de permissões">
+              Quem edita o algoritmo não atende plantão; são responsabilidades separadas de
+              propósito, e a API recusa a combinação com 403. Desmarque uma das duas.
+            </Aviso>
+          )}
+
+          {erroDoEnvio && emEdicao && (
+            <Aviso tom="grave" titulo="Não foi possível salvar">
+              {erroDoEnvio}
+            </Aviso>
+          )}
+        </div>
+      </Modal>
 
       <Modal
         aberto={modalAberto}

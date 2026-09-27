@@ -25,6 +25,7 @@ const ROTULO_DA_PERMISSAO: Record<Permissao, string> = {
   GERENCIAR_CADASTROS: 'Gerenciar cadastros',
   GERENCIAR_USUARIOS: 'Gerenciar usuários',
   EXPORTAR_CONJUNTO_DE_PESQUISA: 'Exportar conjunto de pesquisa',
+  VALIDAR_ALGORITMO: 'Validar algoritmo clinicamente',
 };
 
 export default function PaginaDeConta() {

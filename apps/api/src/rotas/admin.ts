@@ -44,9 +44,18 @@ export async function rotasDeAdmin(app: FastifyInstance) {
   const autenticar = (requisicao: Parameters<typeof app.autenticar>[0]) =>
     app.autenticar(requisicao);
 
-  const comLeitura = { preHandler: [autenticar, exigirPermissao('EDITAR_ALGORITMO', 'PUBLICAR_ALGORITMO', 'GERENCIAR_CADASTROS')] };
+  /* Quem valida precisa LER o conjunto antes de assinar — foi o que quase repetiu o
+     impasse: a permissão nova existia e não abria a tela onde a assinatura acontece. */
+  const comLeitura = { preHandler: [autenticar, exigirPermissao('EDITAR_ALGORITMO', 'PUBLICAR_ALGORITMO', 'VALIDAR_ALGORITMO', 'GERENCIAR_CADASTROS')] };
   const comEdicao = { preHandler: [autenticar, exigirPermissao('EDITAR_ALGORITMO')] };
   const comPublicacao = { preHandler: [autenticar, exigirPermissao('PUBLICAR_ALGORITMO')] };
+  /* Validar é ato separado de publicar, e agora tem permissão separada. Enquanto as duas
+     rotas exigiam `PUBLICAR_ALGORITMO`, validar era inalcançável: ela pede TAMBÉM ficha de
+     profissional de saúde, e a conta que tem a permissão de publicação é a de
+     administração, que não tem ficha. Ninguém no sistema conseguia validar nada, e todo
+     conjunto ficava marcado "não validado clinicamente" — inclusive o que classifica
+     paciente em produção. */
+  const comValidacao = { preHandler: [autenticar, exigirPermissao('VALIDAR_ALGORITMO')] };
   const comCadastro = { preHandler: [autenticar, exigirPermissao('GERENCIAR_CADASTROS')] };
 
   // ---------------------------------------------------------------------------
@@ -235,7 +244,7 @@ export async function rotasDeAdmin(app: FastifyInstance) {
    * publicar. São atos diferentes, de responsabilidades diferentes — publicar é operação,
    * validar é responsabilidade técnica sobre o conteúdo.
    */
-  app.post('/admin/limiares/:id/validar', comPublicacao, async (requisicao) => {
+  app.post('/admin/limiares/:id/validar', comValidacao, async (requisicao) => {
     const usuario = usuarioDa(requisicao);
     const { id } = z.object({ id: z.string().uuid() }).parse(requisicao.params);
 

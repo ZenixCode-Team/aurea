@@ -80,7 +80,8 @@ export type Permissao =
   | 'EDITAR_ORIENTACAO'
   | 'GERENCIAR_CADASTROS'
   | 'GERENCIAR_USUARIOS'
-  | 'EXPORTAR_CONJUNTO_DE_PESQUISA';
+  | 'EXPORTAR_CONJUNTO_DE_PESQUISA'
+  | 'VALIDAR_ALGORITMO';
 
 /* ==========================================================================
    Paciente
