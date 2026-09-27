@@ -98,3 +98,54 @@ export function adaptarSolicitacaoDoPaciente(
     motivo: null,
   };
 }
+
+/* ==========================================================================
+   Conclusão do check-in — o quarto da mesma família
+
+   Os três primeiros foram nome de campo divergente. Este é pior: o campo saiu da
+   resposta DE PROPÓSITO, pela lei 1, e o front continuou derivando a instrução a
+   partir dele.
+
+   `chamar<T>` faz `as T`. `retorno.resultado` virou `undefined`, a comparação com
+   'VERMELHO' virou `false`, e sobrou só `enfermagemAvisada`. Nada quebrou, nada
+   apareceu no typecheck: um paciente classificado VERMELHO num momento sem ninguém
+   de plantão para notificar (`avisados === 0`) deixava de ser instruído a procurar o
+   serviço. O servidor tinha calculado `pedeContatoComServico: true` e mandado junto.
+
+   A lição, que é a mesma do resto do arquivo: tirar campo de uma resposta é mudança
+   de contrato, e contrato que o cliente deriva sozinho quebra em silêncio. O servidor
+   manda a INSTRUÇÃO pronta; o cliente lê a instrução.
+   ========================================================================== */
+
+export const retornoDoCheckin = z.object({
+  sessaoId: z.string(),
+  concluidaEm: z.string().optional(),
+  orientacoes: z
+    .array(
+      z.object({
+        id: z.string(),
+        titulo: z.string(),
+        /* A API manda `corpo`; a tela chama de `texto`. Os dois entram porque o modo
+           sintético usa o nome da tela. */
+        corpo: z.string().optional(),
+        texto: z.string().optional(),
+      }),
+    )
+    .default([]),
+  /** A gravidade já virada em instrução pelo servidor. É isto que a tela obedece. */
+  pedeContatoComServico: z.boolean(),
+});
+
+export function adaptarRetornoDoCheckin(cru: z.infer<typeof retornoDoCheckin>) {
+  return {
+    sessaoId: cru.sessaoId,
+    estado: 'CONCLUIDA' as const,
+    concluidaEm: cru.concluidaEm ?? new Date().toISOString(),
+    orientacoes: cru.orientacoes.map((orientacao) => ({
+      id: orientacao.id,
+      titulo: orientacao.titulo,
+      texto: orientacao.corpo ?? orientacao.texto ?? '',
+    })),
+    pedeContatoComServico: cru.pedeContatoComServico,
+  };
+}

@@ -11,9 +11,11 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  adaptarRetornoDoCheckin,
   adaptarSolicitacaoDaFila,
   adaptarSolicitacaoDoPaciente,
   paginaDe,
+  retornoDoCheckin,
   solicitacaoDaFila,
   solicitacaoDoPaciente,
 } from './contratos-da-api';
@@ -138,5 +140,62 @@ describe('dia civil vindo como meia-noite UTC', () => {
   it('reconhece o dia civil para não imprimir uma hora que ninguém registrou', () => {
     expect(ehSomenteData('2026-09-26T00:00:00.000Z')).toBe(true);
     expect(ehSomenteData('2026-09-26T14:30:00.000Z')).toBe(false);
+  });
+});
+
+describe('conclusão do check-in', () => {
+  /**
+   * A resposta REAL da API depois da lei 1, copiada de `POST
+   * /triagem/sessoes/:id/respostas`. Repare no que NÃO existe: `resultado`,
+   * `situacao`, `explicacao`, `conjuntoDeLimiaresId`.
+   */
+  const RESPOSTA_REAL = {
+    sessaoId: '3f2b1a70-8c4e-4d2f-9a11-5c6d7e8f9a0b',
+    estado: 'CONCLUIDA',
+    concluidaEm: '2026-09-27T14:32:10.000Z',
+    orientacoes: [
+      { id: 'or-1', sintoma: 'FEBRE', titulo: 'Febre acima de 38 °C', corpo: 'Procure o serviço hoje.', verbeteId: null },
+    ],
+    pedeContatoComServico: true,
+    enfermagemAvisada: false,
+  };
+
+  it('a instrução obedecida é a que o SERVIDOR mandou', () => {
+    const adaptado = adaptarRetornoDoCheckin(retornoDoCheckin.parse(RESPOSTA_REAL));
+    expect(adaptado.pedeContatoComServico).toBe(true);
+  });
+
+  /**
+   * O caso que a regressão produzia. Antes, a tela calculava
+   * `resultado === 'VERMELHO' || enfermagemAvisada`. Com `resultado` fora da resposta
+   * e ninguém de plantão para notificar, isso dava `false`: paciente VERMELHO sem a
+   * instrução de procurar o serviço. É o cenário deste caso, e ele agora dá `true`.
+   */
+  it('vermelho sem enfermagem avisada continua mandando procurar o serviço', () => {
+    const adaptado = adaptarRetornoDoCheckin(
+      retornoDoCheckin.parse({ ...RESPOSTA_REAL, enfermagemAvisada: false }),
+    );
+    expect(adaptado.pedeContatoComServico).toBe(true);
+  });
+
+  it('o corpo da orientação vira o texto que a tela mostra', () => {
+    const adaptado = adaptarRetornoDoCheckin(retornoDoCheckin.parse(RESPOSTA_REAL));
+    expect(adaptado.orientacoes[0]).toEqual({
+      id: 'or-1',
+      titulo: 'Febre acima de 38 °C',
+      texto: 'Procure o serviço hoje.',
+    });
+  });
+
+  /**
+   * O sentido contrário: se o servidor parar de mandar a instrução, isto precisa
+   * ESTOURAR aqui, e não virar `undefined` numa tela de paciente em quimioterapia.
+   * Foi a ausência desta recusa que deixou o defeito passar.
+   */
+  it('resposta sem `pedeContatoComServico` é recusada, não adivinhada', () => {
+    const semAInstrucao: Record<string, unknown> = { ...RESPOSTA_REAL };
+    delete semAInstrucao.pedeContatoComServico;
+
+    expect(() => retornoDoCheckin.parse(semAInstrucao)).toThrow();
   });
 });

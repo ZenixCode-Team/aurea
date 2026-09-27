@@ -16,9 +16,11 @@
 import { ARVORE_DE_TRIAGEM } from '@aurea/contratos';
 import { chamar } from './api';
 import {
+  adaptarRetornoDoCheckin,
   adaptarSolicitacaoDaFila,
   adaptarSolicitacaoDoPaciente,
   paginaDe,
+  retornoDoCheckin,
   solicitacaoDaFila,
   solicitacaoDoPaciente,
 } from './contratos-da-api';
@@ -48,6 +50,9 @@ import type {
   CartaoDoPainel,
   PacienteAcompanhado,
   Classificacao,
+  FuncaoProfissional,
+  Permissao,
+  Sexo,
   ConjuntoResumido,
   DiaDoHistorico,
   HistoricoDoPaciente,
@@ -223,28 +228,6 @@ interface SessaoAbertaDaApi {
 }
 
 /**
- * O que a API devolve ao fechar o check-in.
- *
- * Repare que `resultado` — a cor da triagem — chega até aqui. É correto que chegue:
- * a API não tem como saber quem está chamando. O que não pode é seguir adiante.
- * Esta função é a fronteira onde a classificação morre: `RetornoDoCheckin`, o tipo
- * que a tela recebe, não tem campo para ela. A lei clínica vira impossibilidade de
- * tipo em vez de disciplina de quem escreve a tela.
- */
-interface RetornoDaApiDoCheckin {
-  readonly sessaoId: string;
-  readonly situacao: 'CLASSIFICADA' | 'NAO_CLASSIFICADA';
-  readonly resultado: Classificacao | null;
-  readonly orientacoes?: readonly {
-    readonly id: string;
-    readonly titulo: string;
-    readonly corpo?: string;
-    readonly texto?: string;
-  }[];
-  readonly enfermagemAvisada?: boolean;
-}
-
-/**
  * Traduz as respostas da tela para o formato que a API grava.
  *
  * A tela trabalha com um mapa plano de `campo → valor`, que é o que um formulário
@@ -319,28 +302,15 @@ export async function enviarCheckin(
     corpo: { chaveDeIdempotencia: crypto.randomUUID() },
   });
 
-  const retorno = await chamar<RetornoDaApiDoCheckin>(
-    `/triagem/sessoes/${sessao.sessaoId}/respostas`,
-    {
-      metodo: 'POST',
-      corpo: { sessaoId: sessao.sessaoId, sintomas: agruparPorSintoma(respostas) },
-    },
-  );
+  const cru = await chamar<unknown>(`/triagem/sessoes/${sessao.sessaoId}/respostas`, {
+    metodo: 'POST',
+    corpo: { sessaoId: sessao.sessaoId, sintomas: agruparPorSintoma(respostas) },
+  });
 
-  return {
-    sessaoId: retorno.sessaoId,
-    estado: 'CONCLUIDA',
-    concluidaEm: new Date().toISOString(),
-    orientacoes: (retorno.orientacoes ?? []).map((o) => ({
-      id: o.id,
-      titulo: o.titulo,
-      texto: o.corpo ?? o.texto ?? '',
-    })),
-    /* A gravidade vira uma instrução, não uma cor: "procure o serviço hoje". A
-       enfermagem avisada é o sinal mais fiel de que a equipe já está a caminho. */
-    pedeContatoComServico:
-      retorno.resultado === 'VERMELHO' || (retorno.enfermagemAvisada ?? false),
-  };
+  /* A gravidade vira uma instrução, não uma cor: "procure o serviço hoje". Quem decide
+     é o SERVIDOR, que tem o resultado da classificação — a tela nunca teve, e desde que
+     a lei 1 tirou a cor da resposta, derivar aqui virava silenciosamente um `false`. */
+  return adaptarRetornoDoCheckin(retornoDoCheckin.parse(cru));
 }
 
 interface SessaoDoHistoricoDaApi {
@@ -1068,4 +1038,316 @@ export async function buscarRegistroDeAcessos(): Promise<readonly RegistroDeAces
     recurso: cru.paciente?.nome ?? cru.rota,
     enderecoDeOrigem: cru.ip,
   }));
+}
+
+/* ==========================================================================
+   Cadastros que gravam
+
+   Estas cinco funções faltavam, e a falta não aparecia: as telas de cadastro de
+   paciente, equipe, tratamento, ciclo e prescrição chamavam um `comAtraso()` local,
+   trocavam o estado da lista na memória e mostravam "salvo". Recarregar a página
+   apagava tudo. As rotas existiam desde a Onda F — o que faltava era esta fronteira.
+
+   Onde a tela pedia NOME e a API espera ID, quem cedeu foi a tela: nome de médico
+   digitado à mão não aponta para ninguém. As telas agora escolhem de uma lista.
+   ========================================================================== */
+
+/** Um contato do paciente, como a tela coleta. Vazio significa "não informado". */
+export interface ContatoNovo {
+  readonly nome: string;
+  readonly telefone: string;
+  readonly relacao: string;
+}
+
+export interface NovoPaciente {
+  readonly nome: string;
+  readonly cpf: string;
+  /** Dia civil em `AAAA-MM-DD`. */
+  readonly dataNascimento: string;
+  readonly sexo: Sexo;
+  readonly diagnostico: string;
+  readonly convenio: string;
+  readonly tipoSanguineo: string;
+  readonly senhaProvisoria: string;
+  readonly contatoDoPaciente: ContatoNovo;
+  readonly contatoDeEmergencia: ContatoNovo;
+}
+
+/**
+ * Cria a ficha e, em seguida, os contatos informados.
+ *
+ * São requisições separadas porque são rotas separadas: `POST /admin/pacientes` cria
+ * login e ficha numa transação do servidor, e cada contato entra por
+ * `POST /admin/pacientes/:id/contatos`. Não há transação atravessando as três.
+ *
+ * Por isso a falha de um contato NÃO é silenciada nem tratada como falha total: o
+ * paciente existe, e dizer "não foi salvo" mandaria o operador cadastrar de novo e
+ * tomar 409 de CPF duplicado. A mensagem diz o que ficou de pé e o que falta.
+ */
+export async function criarPaciente(dados: NovoPaciente): Promise<string> {
+  if (!usandoApi) return 'sintetico';
+
+  const criado = await chamar<{ readonly id: string }>('/admin/pacientes', {
+    metodo: 'POST',
+    corpo: {
+      nome: dados.nome,
+      cpf: dados.cpf,
+      dataNascimento: dados.dataNascimento,
+      sexo: dados.sexo,
+      diagnostico: dados.diagnostico,
+      convenio: dados.convenio.trim() || undefined,
+      tipoSanguineo: dados.tipoSanguineo.trim() || undefined,
+      senhaProvisoria: dados.senhaProvisoria,
+    },
+  });
+
+  const contatos = [
+    { ...dados.contatoDoPaciente, tipo: 'CONTATO_DO_PACIENTE' as const },
+    { ...dados.contatoDeEmergencia, tipo: 'CONTATO_DE_EMERGENCIA' as const },
+  ].filter((contato) => contato.nome.trim() !== '' && contato.telefone.trim() !== '');
+
+  for (const contato of contatos) {
+    try {
+      await chamar<unknown>(`/admin/pacientes/${criado.id}/contatos`, {
+        metodo: 'POST',
+        corpo: {
+          nome: contato.nome.trim(),
+          telefone: contato.telefone.trim(),
+          relacao: contato.relacao.trim() || undefined,
+          tipo: contato.tipo,
+        },
+      });
+    } catch {
+      throw new ErroDaFonte(
+        `O paciente ${dados.nome} foi cadastrado, mas o contato "${contato.nome}" não. ` +
+          'Abra a ficha e acrescente o contato por lá — não cadastre o paciente de novo.',
+      );
+    }
+  }
+
+  return criado.id;
+}
+
+export interface NovoProfissional {
+  readonly nome: string;
+  readonly email: string;
+  readonly funcao: FuncaoProfissional;
+  readonly registroDoConselho: string;
+  /**
+   * `ADMINISTRADOR` abre a administração inteira; `PROFISSIONAL` depende das permissões
+   * concedidas. São coisas diferentes e a tela precisa dizer qual está criando — o
+   * formulário não perguntava, e a API não tem padrão para isso de propósito.
+   */
+  readonly perfil: 'PROFISSIONAL' | 'ADMINISTRADOR';
+  readonly permissoes: readonly Permissao[];
+  readonly senhaProvisoria: string;
+}
+
+export async function criarProfissional(dados: NovoProfissional): Promise<void> {
+  if (!usandoApi) return;
+  await chamar<unknown>('/admin/usuarios/profissional', {
+    metodo: 'POST',
+    corpo: {
+      nome: dados.nome,
+      email: dados.email,
+      funcao: dados.funcao,
+      registroDoConselho: dados.registroDoConselho.trim() || undefined,
+      perfil: dados.perfil,
+      permissoes: dados.permissoes,
+      senhaProvisoria: dados.senhaProvisoria,
+    },
+  });
+}
+
+export interface NovoTratamento {
+  readonly pacienteId: string;
+  readonly protocoloId: string;
+  /** Vazio quer dizer "sem médico responsável definido", e é aceito. */
+  readonly medicoResponsavelId: string;
+  /** Dia civil em `AAAA-MM-DD`. */
+  readonly iniciadoEm: string;
+}
+
+export async function criarTratamento(dados: NovoTratamento): Promise<void> {
+  if (!usandoApi) return;
+  await chamar<unknown>('/admin/tratamentos', {
+    metodo: 'POST',
+    corpo: {
+      pacienteId: dados.pacienteId,
+      protocoloId: dados.protocoloId,
+      medicoResponsavelId: dados.medicoResponsavelId || null,
+      iniciadoEm: dados.iniciadoEm,
+    },
+  });
+}
+
+export interface NovoCiclo {
+  readonly tratamentoId: string;
+  readonly numero: number;
+  /** Dia civil em `AAAA-MM-DD`. */
+  readonly sessaoRealizadaEm: string;
+  /** Dia civil em `AAAA-MM-DD`, ou vazio: a previsão é informada, nunca calculada. */
+  readonly previsaoDaProximaSessao: string;
+}
+
+export async function criarCiclo(dados: NovoCiclo): Promise<void> {
+  if (!usandoApi) return;
+  await chamar<unknown>(`/admin/tratamentos/${dados.tratamentoId}/ciclos`, {
+    metodo: 'POST',
+    corpo: {
+      numero: dados.numero,
+      sessaoRealizadaEm: dados.sessaoRealizadaEm,
+      previsaoDaProximaSessao: dados.previsaoDaProximaSessao || null,
+    },
+  });
+}
+
+export interface NovaPrescricao {
+  readonly pacienteId: string;
+  readonly medicamentoId: string;
+  readonly posologia: string;
+  /** Dia civil em `AAAA-MM-DD`. */
+  readonly iniciadaEm: string;
+  /** Vazio quer dizer "sem prescritor registrado". */
+  readonly prescritaPorId: string;
+}
+
+export async function criarPrescricao(dados: NovaPrescricao): Promise<void> {
+  if (!usandoApi) return;
+  await chamar<unknown>(`/admin/pacientes/${dados.pacienteId}/prescricoes`, {
+    metodo: 'POST',
+    corpo: {
+      medicamentoId: dados.medicamentoId,
+      posologia: dados.posologia,
+      iniciadaEm: dados.iniciadaEm,
+      prescritaPorId: dados.prescritaPorId || null,
+    },
+  });
+}
+
+/* --------------------------------------------------------------------------
+   As listagens que os cadastros precisam
+
+   Tratamento e prescrição apontam para paciente, protocolo, medicamento e
+   profissional POR ID. As telas mostravam campo de texto porque a lista não existia
+   aqui; agora existe, e o que elas oferecem é escolha, não digitação.
+   -------------------------------------------------------------------------- */
+
+export interface PessoaDaEquipe {
+  /** Id do USUÁRIO — é ele que a tela de equipe ativa, desativa e repermissiona. */
+  readonly usuarioId: string;
+  /**
+   * Id do PROFISSIONAL, que é o que tratamento e prescrição apontam. Nulo em conta
+   * antiga sem ficha (o `admin` da seed é uma) — e é exatamente por isso que essa conta
+   * não consegue assinar validação clínica.
+   */
+  readonly profissionalId: string | null;
+  readonly nome: string | null;
+  readonly funcao: FuncaoProfissional | null;
+  readonly registroDoConselho: string | null;
+  readonly email: string | null;
+  readonly perfil: 'PROFISSIONAL' | 'ADMINISTRADOR';
+  readonly ativo: boolean;
+  readonly permissoes: readonly Permissao[];
+}
+
+interface UsuarioCruDaApi {
+  readonly id: string;
+  readonly email: string | null;
+  readonly perfil: 'PROFISSIONAL' | 'ADMINISTRADOR';
+  readonly ativo: boolean;
+  readonly profissional: {
+    readonly id: string;
+    readonly nome: string;
+    readonly funcao: FuncaoProfissional;
+    readonly registroDoConselho: string | null;
+  } | null;
+  readonly permissoes: readonly Permissao[];
+}
+
+export async function buscarEquipe(): Promise<readonly PessoaDaEquipe[]> {
+  if (!usandoApi) return [];
+
+  const crus = await chamar<readonly UsuarioCruDaApi[]>('/admin/usuarios');
+  return crus.map((cru) => ({
+    usuarioId: cru.id,
+    profissionalId: cru.profissional?.id ?? null,
+    nome: cru.profissional?.nome ?? null,
+    funcao: cru.profissional?.funcao ?? null,
+    registroDoConselho: cru.profissional?.registroDoConselho ?? null,
+    email: cru.email,
+    perfil: cru.perfil,
+    ativo: cru.ativo,
+    permissoes: cru.permissoes,
+  }));
+}
+
+export interface PacienteCadastrado {
+  readonly id: string;
+  readonly nome: string;
+  readonly cpf: string;
+  readonly dataNascimento: string;
+  readonly sexo: Sexo;
+  readonly diagnostico: string;
+  /** Nulo significa "não registrado" — e sem ele a regra de diarreia não tem com o que comparar. */
+  readonly habitoIntestinalBasal: number | null;
+  readonly temContatoDeEmergencia: boolean;
+  readonly protocolo: { readonly id: string; readonly nome: string } | null;
+}
+
+export async function buscarPacientesCadastrados(): Promise<readonly PacienteCadastrado[]> {
+  if (!usandoApi) return [];
+  const pagina = await chamar<{ readonly itens: readonly PacienteCadastrado[] }>(
+    '/admin/pacientes',
+  );
+  return pagina.itens;
+}
+
+export interface TratamentoCadastrado {
+  readonly id: string;
+  readonly paciente: { readonly id: string; readonly nome: string };
+  readonly protocolo: { readonly id: string; readonly nome: string };
+  readonly medicoResponsavel: {
+    readonly id: string;
+    readonly nome: string;
+    readonly funcao: FuncaoProfissional;
+  } | null;
+  readonly iniciadoEm: string;
+  readonly ativo: boolean;
+}
+
+export async function buscarTratamentosCadastrados(): Promise<readonly TratamentoCadastrado[]> {
+  if (!usandoApi) return [];
+  return chamar<readonly TratamentoCadastrado[]>('/admin/tratamentos');
+}
+
+export interface CicloCadastrado {
+  readonly id: string;
+  readonly numero: number;
+  readonly sessaoRealizadaEm: string;
+  readonly previsaoDaProximaSessao: string | null;
+}
+
+export async function buscarCiclos(tratamentoId: string): Promise<readonly CicloCadastrado[]> {
+  if (!usandoApi) return [];
+  return chamar<readonly CicloCadastrado[]>(`/admin/tratamentos/${tratamentoId}/ciclos`);
+}
+
+export interface PrescricaoCadastrada {
+  readonly id: string;
+  readonly medicamento: {
+    readonly id: string;
+    readonly nome: string;
+    readonly principioAtivo: string | null;
+  };
+  readonly prescritaPor: { readonly id: string; readonly nome: string } | null;
+  readonly posologia: string;
+  readonly iniciadaEm: string;
+  readonly encerradaEm: string | null;
+  readonly ativa: boolean;
+}
+
+export async function buscarPrescricoes(pacienteId: string): Promise<readonly PrescricaoCadastrada[]> {
+  if (!usandoApi) return [];
+  return chamar<readonly PrescricaoCadastrada[]>(`/admin/pacientes/${pacienteId}/prescricoes`);
 }
