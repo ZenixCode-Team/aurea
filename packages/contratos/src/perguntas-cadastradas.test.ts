@@ -6,7 +6,12 @@ import {
   ROTULO_DO_ESFORCO,
   ROTULO_DO_LOCAL_DE_DOR,
 } from './sintomas.js';
-import { gerarCampoCadastrado, montarArvore, type PerguntaCadastrada } from './perguntas-cadastradas.js';
+import {
+  gerarCampoCadastrado,
+  montarArvore,
+  validarNovaPergunta,
+  type PerguntaCadastrada,
+} from './perguntas-cadastradas.js';
 
 const inchaco: PerguntaCadastrada = {
   campo: 'cad_abc1234567',
@@ -69,5 +74,28 @@ describe('montarArvore', () => {
 describe('gerarCampoCadastrado', () => {
   it('gera chave estável e distinguível da base', () => {
     expect(gerarCampoCadastrado()).toMatch(/^cad_[a-z0-9]{10}$/);
+  });
+});
+
+describe('validarNovaPergunta', () => {
+  const ok = { sintoma: 'FEBRE', pergunta: 'Você sentiu calafrios?', tipo: 'BOOLEANO' } as const;
+  it('aceita pergunta simples', () => expect(validarNovaPergunta(ok, ARVORE_DE_TRIAGEM)).toEqual([]));
+  it('recusa pergunta curta demais', () =>
+    expect(validarNovaPergunta({ ...ok, pergunta: 'Oi?' }, ARVORE_DE_TRIAGEM)).toContain('Escreva a pergunta com pelo menos 8 letras.'));
+  it('lista exige de 2 a 12 opções distintas', () => {
+    expect(validarNovaPergunta({ ...ok, tipo: 'OPCAO', opcoes: ['Sim'] }, ARVORE_DE_TRIAGEM)).toContain('Uma lista precisa de 2 a 12 opções.');
+    expect(validarNovaPergunta({ ...ok, tipo: 'OPCAO', opcoes: ['A', 'a '] }, ARVORE_DE_TRIAGEM)).toContain('Há opções repetidas.');
+  });
+  it('número exige mínimo menor que máximo', () =>
+    expect(validarNovaPergunta({ ...ok, tipo: 'NUMERICO', minimo: 5, maximo: 5 }, ARVORE_DE_TRIAGEM)).toContain('O mínimo precisa ser menor que o máximo.'));
+  it('dependência só de pergunta de sim ou não do mesmo sintoma', () => {
+    expect(validarNovaPergunta({ ...ok, dependeDe: { campo: 'temperaturaMaxima', valor: true } }, ARVORE_DE_TRIAGEM))
+      .toContain('Só dá para condicionar a uma pergunta de sim ou não deste sintoma.');
+    expect(validarNovaPergunta({ ...ok, dependeDe: { campo: 'apresentouDor', valor: true } }, ARVORE_DE_TRIAGEM))
+      .toContain('Só dá para condicionar a uma pergunta de sim ou não deste sintoma.');
+  });
+  it('pergunta que não depende de nada ainda assim só aparece com a porta aberta', () => {
+    // documenta a regra: sem dependeDe explícito, a API grava dependeDe = porta/true (Task 7)
+    expect(validarNovaPergunta(ok, ARVORE_DE_TRIAGEM)).toEqual([]);
   });
 });

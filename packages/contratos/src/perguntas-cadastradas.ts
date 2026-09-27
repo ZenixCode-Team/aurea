@@ -69,6 +69,63 @@ function paraDefinicao(p: PerguntaCadastrada): DefinicaoDeCampo {
   };
 }
 
+/**
+ * O que o admin propõe ao cadastrar uma pergunta, antes de virar `PerguntaCadastrada`
+ * (campo, valores de opção e `ordem`/`ativa` são gerados ou atribuídos pela API — ver Task 7).
+ */
+export interface NovaPergunta {
+  readonly sintoma: Sintoma;
+  readonly pergunta: string;
+  readonly tipo: TipoDeCampo;
+  readonly ajuda?: string | null;
+  readonly unidade?: string | null;
+  readonly minimo?: number | null;
+  readonly maximo?: number | null;
+  readonly casasDecimais?: number | null;
+  /** Rótulos, na ordem em que o paciente verá. Os valores são gerados pela API. */
+  readonly opcoes?: readonly string[] | null;
+  readonly dependeDe?: { readonly campo: string; readonly valor: boolean } | null;
+}
+
+/**
+ * Mensagens escritas para o admin, não para o desenvolvedor. Vazio = pode gravar.
+ *
+ * A API grava `dependeDe = { campo: porta, valor: true }` quando o admin não escolhe
+ * condição (Task 7): detalhe sem condição seria perguntado a quem respondeu "não" na
+ * porta, o que não faz sentido — toda pergunta cadastrada mora dentro de um sintoma
+ * cuja porta já é a condição implícita.
+ */
+export function validarNovaPergunta(nova: NovaPergunta, arvore: ArvoreDeTriagem): string[] {
+  const erros: string[] = [];
+  const texto = nova.pergunta.trim();
+  if (texto.length < 8) erros.push('Escreva a pergunta com pelo menos 8 letras.');
+  if (texto.length > 200) erros.push('A pergunta pode ter no máximo 200 letras.');
+  if ((nova.ajuda ?? '').trim().length > 240) erros.push('O texto de ajuda pode ter no máximo 240 letras.');
+
+  if (nova.tipo === 'OPCAO') {
+    const rotulos = (nova.opcoes ?? []).map((o) => o.trim()).filter(Boolean);
+    if (rotulos.length < 2 || rotulos.length > 12) erros.push('Uma lista precisa de 2 a 12 opções.');
+    if (new Set(rotulos.map((r) => r.toLocaleLowerCase('pt-BR'))).size !== rotulos.length) erros.push('Há opções repetidas.');
+    if (rotulos.some((r) => r.length > 60)) erros.push('Cada opção pode ter no máximo 60 letras.');
+  }
+
+  if (nova.tipo === 'NUMERICO' || nova.tipo === 'INTEIRO') {
+    if (nova.minimo == null || nova.maximo == null) erros.push('Informe o menor e o maior valor aceitos.');
+    else if (nova.minimo >= nova.maximo) erros.push('O mínimo precisa ser menor que o máximo.');
+    if (nova.minimo != null && (nova.minimo < -9999 || nova.maximo! > 9999)) erros.push('Use valores entre -9999 e 9999.');
+  }
+
+  if (nova.dependeDe) {
+    const ramo = arvore.find((r) => r.sintoma === nova.sintoma);
+    const alvo = ramo ? [ramo.porta, ...ramo.detalhes].find((d) => d.campo === nova.dependeDe!.campo) : undefined;
+    // A porta já é a condição implícita de todo detalhe; condicionar a ela de novo não diz nada.
+    if (!alvo || alvo.tipo !== 'BOOLEANO' || alvo.campo === ramo!.porta.campo) {
+      erros.push('Só dá para condicionar a uma pergunta de sim ou não deste sintoma.');
+    }
+  }
+  return erros;
+}
+
 export function montarArvore(
   base: ArvoreDeTriagem,
   cadastradas: readonly PerguntaCadastrada[],

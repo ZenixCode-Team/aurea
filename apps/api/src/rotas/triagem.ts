@@ -89,7 +89,8 @@ export async function rotasDeTriagem(app: FastifyInstance) {
       throw requisicaoInvalida('Respostas inválidas.', analise.error.issues);
     }
 
-    const problemas = validarContraArvore(analise.data);
+    // TODO(Task 6): trocar ARVORE_DE_TRIAGEM pela árvore carregada do banco (base + cadastradas).
+    const problemas = validarContraArvore(analise.data, ARVORE_DE_TRIAGEM);
     if (problemas.length > 0) {
       throw requisicaoInvalida('Respostas incoerentes com o questionário.', problemas);
     }

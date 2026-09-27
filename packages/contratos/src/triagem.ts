@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { SINTOMAS, buscarCampo, buscarRamo, camposDoRamo, type Sintoma } from './sintomas.js';
+import {
+  SINTOMAS,
+  buscarCampo,
+  buscarRamo,
+  camposDoRamo,
+  type ArvoreDeTriagem,
+  type DefinicaoDeCampo,
+  type Sintoma,
+} from './sintomas.js';
 
 export const sintomaSchema = z.enum(SINTOMAS);
 
@@ -60,15 +68,18 @@ export interface ProblemaDeValidacao {
  * O Zod garante o formato; isto garante a coerência com a árvore. São camadas
  * diferentes e a segunda não pode viver no schema, porque depende do valor da porta.
  */
-export function validarContraArvore(envio: EnvioDeTriagem): ProblemaDeValidacao[] {
+export function validarContraArvore(
+  envio: EnvioDeTriagem,
+  arvore: ArvoreDeTriagem,
+): ProblemaDeValidacao[] {
   const problemas: ProblemaDeValidacao[] = [];
 
   for (const respostaDoSintoma of envio.sintomas) {
-    const ramo = buscarRamo(respostaDoSintoma.sintoma);
+    const ramo = buscarRamo(respostaDoSintoma.sintoma, arvore);
     const porChave = new Map(respostaDoSintoma.respostas.map((r) => [r.campo, r]));
 
     for (const resposta of respostaDoSintoma.respostas) {
-      if (!buscarCampo(respostaDoSintoma.sintoma, resposta.campo)) {
+      if (!buscarCampo(respostaDoSintoma.sintoma, resposta.campo, arvore)) {
         problemas.push({
           sintoma: respostaDoSintoma.sintoma,
           campo: resposta.campo,
@@ -106,6 +117,8 @@ export function validarContraArvore(envio: EnvioDeTriagem): ProblemaDeValidacao[
       }
 
       if (!resposta) {
+        // Pergunta cadastrada é opcional (ADR-006): o app pode estar com a árvore de antes dela.
+        if (definicao.obrigatoria === false) continue;
         problemas.push({
           sintoma: respostaDoSintoma.sintoma,
           campo: definicao.campo,
@@ -127,7 +140,7 @@ function conferirTipoEFaixa(
   sintoma: Sintoma,
   campo: string,
   resposta: RespostaDeCampo,
-  definicao: NonNullable<ReturnType<typeof buscarCampo>>,
+  definicao: DefinicaoDeCampo,
 ): ProblemaDeValidacao[] {
   const problemas: ProblemaDeValidacao[] = [];
   const reprovar = (problema: string) => problemas.push({ sintoma, campo, problema });
