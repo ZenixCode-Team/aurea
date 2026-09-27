@@ -3,19 +3,25 @@
 /**
  * Cadastro de prescrições.
  *
- * Não existe endpoint de escrita para prescrição — a API só devolve o que veio
- * do seed. Esta tela guarda o cadastro em estado local e diz isso a cada envio.
+ * A escrita chega no servidor: `criarPrescricao` grava via
+ * `POST /admin/pacientes/:id/prescricoes`. Paciente e medicamento são
+ * escolhidos por id — nome digitado à mão não aponta para ninguém, e foi assim
+ * que a versão anterior desta tela fingia gravar sem nunca gravar de fato.
  *
- * O medicamento vem de `buscarMedicamentos()`, a mesma fronteira que o resto do
- * sistema usa — trocar a origem na Onda F não muda esta tela. O paciente é texto
- * livre: os cinco cadastros desta onda ainda não compartilham uma base de dados
- * entre si.
+ * A lista de prescrições é por paciente: a API não tem uma rota "todas as
+ * prescrições de todo mundo", então a tela pede que se escolha um paciente
+ * primeiro, em vez de percorrer cada paciente cadastrado numa chamada por vez.
+ *
+ * O banco ainda não tem coluna própria para dose e via — só para `posologia`.
+ * Elas continuam no formulário porque são dado clínico que não pode se perder,
+ * mas entram compostas dentro do texto de `posologia` que é de fato gravado, e a
+ * tela mostra essa composição antes do envio para que ela nunca seja mágica.
  *
  * Composição conforme o ADR-004: cabeçalho com trilha e contexto, linha de
  * indicadores e a lista dentro de um bloco identificado.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/componentes/sistema/modal';
 import { Bloco, CabecalhoDePainel, CartaoDeIndicador, LinhaDeIndicadores } from '@/componentes/sistema/painel';
 import {
@@ -30,93 +36,64 @@ import {
   Tabela,
   juntar,
 } from '@/componentes/sistema/primitivos';
-import { ErroDaFonte, buscarMedicamentos } from '@/sistema/fonte';
+import { formatarData } from '@/sistema/formato';
+import {
+  ErroDaFonte,
+  buscarEquipe,
+  buscarMedicamentos,
+  buscarPacientesCadastrados,
+  buscarPrescricoes,
+  criarPrescricao,
+} from '@/sistema/fonte';
+import type { PacienteCadastrado, PessoaDaEquipe, PrescricaoCadastrada } from '@/sistema/fonte';
 import type { Medicamento } from '@/sistema/tipos';
-
-/* ==========================================================================
-   Dados — sintéticos, locais, sem servidor
-   ========================================================================== */
-
-interface PrescricaoCadastrada {
-  readonly id: string;
-  readonly pacienteNome: string;
-  readonly medicamentoNome: string;
-  readonly dose: string;
-  readonly via: string;
-  readonly posologia: string;
-  readonly periodoInicio: string;
-  readonly periodoFim: string | null;
-}
-
-const SEMENTE_DE_PRESCRICOES: readonly PrescricaoCadastrada[] = [
-  {
-    id: 'presc-seed-1',
-    pacienteNome: 'Marta Ferreira (fictícia)',
-    medicamentoNome: 'Ondansetrona',
-    dose: '8 mg',
-    via: 'Oral',
-    posologia: '1 comprimido a cada 8 horas, se náusea',
-    periodoInicio: '2026-05-31T12:00:00.000Z',
-    periodoFim: null,
-  },
-  {
-    id: 'presc-seed-2',
-    pacienteNome: 'Antônio Reis (fictício)',
-    medicamentoNome: 'Loperamida',
-    dose: '2 mg',
-    via: 'Oral',
-    posologia: '1 cápsula após cada evacuação líquida, máximo 4 por dia',
-    periodoInicio: '2026-03-10T12:00:00.000Z',
-    periodoFim: '2026-03-17T12:00:00.000Z',
-  },
-];
-
-function comAtraso<T>(valor: T, ms = 220): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(valor), ms));
-}
 
 /* ==========================================================================
    Formulário
    ========================================================================== */
 
 interface FormularioDePrescricao {
-  pacienteNome: string;
   medicamentoId: string;
   dose: string;
   via: string;
   posologia: string;
-  periodoInicio: string;
-  periodoFim: string;
+  iniciadaEm: string;
+  prescritaPorId: string;
 }
 
 const FORMULARIO_VAZIO: FormularioDePrescricao = {
-  pacienteNome: '',
   medicamentoId: '',
   dose: '',
   via: '',
   posologia: '',
-  periodoInicio: '',
-  periodoFim: '',
+  iniciadaEm: '',
+  prescritaPorId: '',
 };
 
 type ErrosDoFormulario = Partial<Record<keyof FormularioDePrescricao, string>>;
 
 function validar(formulario: FormularioDePrescricao): ErrosDoFormulario {
   const erros: ErrosDoFormulario = {};
-  if (!formulario.pacienteNome.trim()) erros.pacienteNome = 'Informe o nome do paciente.';
   if (!formulario.medicamentoId) erros.medicamentoId = 'Selecione um medicamento.';
   if (!formulario.dose.trim()) erros.dose = 'Informe a dose.';
   if (!formulario.via.trim()) erros.via = 'Informe a via.';
   if (!formulario.posologia.trim()) erros.posologia = 'Informe a posologia.';
-  if (!formulario.periodoInicio) erros.periodoInicio = 'Informe o início do período.';
-  if (
-    formulario.periodoInicio &&
-    formulario.periodoFim &&
-    formulario.periodoFim < formulario.periodoInicio
-  ) {
-    erros.periodoFim = 'O fim do período não pode vir antes do início.';
-  }
+  if (!formulario.iniciadaEm) erros.iniciadaEm = 'Informe o início do período.';
   return erros;
+}
+
+/**
+ * O texto que de fato vai para a coluna `posologia` do banco.
+ *
+ * Dose e via não têm coluna própria ainda, então precisam viajar dentro deste
+ * texto para não se perder — e a tela mostra exatamente este resultado antes de
+ * enviar, para que a composição nunca seja invisível para quem prescreve.
+ */
+function comporPosologia(partes: { dose: string; via: string; posologia: string }): string {
+  return [partes.dose, partes.via, partes.posologia]
+    .map((parte) => parte.trim())
+    .filter((parte) => parte.length > 0)
+    .join(' · ');
 }
 
 /* ==========================================================================
@@ -128,39 +105,96 @@ type EstadoDeCarregamento = 'carregando' | 'pronto' | 'erro';
 export default function PaginaDePrescricoes() {
   const [estado, setEstado] = useState<EstadoDeCarregamento>('carregando');
   const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
+  const [pacientes, setPacientes] = useState<readonly PacienteCadastrado[]>([]);
   const [medicamentos, setMedicamentos] = useState<readonly Medicamento[]>([]);
+  const [equipe, setEquipe] = useState<readonly PessoaDaEquipe[]>([]);
+
+  const [pacienteSelecionadoId, setPacienteSelecionadoId] = useState('');
   const [prescricoes, setPrescricoes] = useState<readonly PrescricaoCadastrada[]>([]);
+  const [estadoDaLista, setEstadoDaLista] = useState<EstadoDeCarregamento>('carregando');
+  const [mensagemDeErroDaLista, setMensagemDeErroDaLista] = useState<string | null>(null);
 
   const [modalAberto, setModalAberto] = useState(false);
   const [formulario, setFormulario] = useState<FormularioDePrescricao>(FORMULARIO_VAZIO);
   const [erros, setErros] = useState<ErrosDoFormulario>({});
   const [enviando, setEnviando] = useState(false);
-  const [avisoDeGravacao, setAvisoDeGravacao] = useState(false);
+  const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
+
+  /* Quem tem `profissionalId` nulo (a conta antiga sem ficha) não pode assinar
+     prescrição e não entra na lista de quem prescreveu. */
+  const prescritoresAptos = useMemo(
+    () => equipe.filter((pessoa) => pessoa.funcao === 'MEDICO' && pessoa.profissionalId !== null),
+    [equipe],
+  );
+
+  const pacienteSelecionado = pacientes.find((paciente) => paciente.id === pacienteSelecionadoId) ?? null;
+  const previaDaPosologia = comporPosologia(formulario);
+
+  const indicadores = useMemo(
+    () => ({
+      total: prescricoes.length,
+      ativas: prescricoes.filter((prescricao) => prescricao.ativa).length,
+      semPrescritor: prescricoes.filter((prescricao) => prescricao.prescritaPor === null).length,
+      medicamentosDistintos: new Set(prescricoes.map((prescricao) => prescricao.medicamento.id)).size,
+    }),
+    [prescricoes],
+  );
 
   useEffect(() => {
-    carregar();
+    carregarCadastros();
   }, []);
 
-  function carregar() {
+  useEffect(() => {
+    if (pacienteSelecionadoId) void carregarPrescricoes(pacienteSelecionadoId);
+  }, [pacienteSelecionadoId]);
+
+  async function carregarCadastros() {
     setEstado('carregando');
     setMensagemDeErro(null);
-    Promise.all([buscarMedicamentos(), comAtraso(SEMENTE_DE_PRESCRICOES)])
-      .then(([medicamentosCarregados, prescricoesCarregadas]) => {
-        setMedicamentos(medicamentosCarregados);
-        setPrescricoes(prescricoesCarregadas);
-        setEstado('pronto');
-      })
-      .catch((erro: unknown) => {
-        setMensagemDeErro(
-          erro instanceof ErroDaFonte ? erro.message : 'Não foi possível carregar os medicamentos.',
-        );
-        setEstado('erro');
-      });
+    try {
+      const [pacientesCarregados, medicamentosCarregados, equipeCarregada] = await Promise.all([
+        buscarPacientesCadastrados(),
+        buscarMedicamentos(),
+        buscarEquipe(),
+      ]);
+      setPacientes(pacientesCarregados);
+      setMedicamentos(medicamentosCarregados);
+      setEquipe(equipeCarregada);
+      setEstado('pronto');
+
+      if (pacientesCarregados.length === 0) {
+        setPrescricoes([]);
+        setEstadoDaLista('pronto');
+      } else {
+        setPacienteSelecionadoId((atual) => atual || (pacientesCarregados[0]?.id ?? ''));
+      }
+    } catch (erro) {
+      setMensagemDeErro(
+        erro instanceof ErroDaFonte ? erro.message : 'Não foi possível carregar os cadastros.',
+      );
+      setEstado('erro');
+    }
+  }
+
+  async function carregarPrescricoes(pacienteId: string) {
+    setEstadoDaLista('carregando');
+    setMensagemDeErroDaLista(null);
+    try {
+      const prescricoesCarregadas = await buscarPrescricoes(pacienteId);
+      setPrescricoes(prescricoesCarregadas);
+      setEstadoDaLista('pronto');
+    } catch (erro) {
+      setMensagemDeErroDaLista(
+        erro instanceof ErroDaFonte ? erro.message : 'Não foi possível carregar as prescrições.',
+      );
+      setEstadoDaLista('erro');
+    }
   }
 
   function abrirModal() {
     setFormulario(FORMULARIO_VAZIO);
     setErros({});
+    setErroDoEnvio(null);
     setModalAberto(true);
   }
 
@@ -169,40 +203,31 @@ export default function PaginaDePrescricoes() {
     setModalAberto(false);
   }
 
-  function selecionarMedicamento(medicamentoId: string) {
-    setFormulario((atual) => ({
-      ...atual,
-      medicamentoId,
-    }));
-  }
-
   async function enviar() {
     const errosEncontrados = validar(formulario);
     setErros(errosEncontrados);
     if (Object.keys(errosEncontrados).length > 0) return;
-
-    const medicamento = medicamentos.find((item) => item.id === formulario.medicamentoId);
-    if (!medicamento) return;
+    if (!pacienteSelecionadoId) return;
 
     setEnviando(true);
-    const novaPrescricao: PrescricaoCadastrada = await comAtraso(
-      {
-        id: crypto.randomUUID(),
-        pacienteNome: formulario.pacienteNome.trim(),
-        medicamentoNome: medicamento.nome,
-        dose: formulario.dose.trim(),
-        via: formulario.via.trim(),
-        posologia: formulario.posologia.trim(),
-        periodoInicio: `${formulario.periodoInicio}T12:00:00.000Z`,
-        periodoFim: formulario.periodoFim ? `${formulario.periodoFim}T12:00:00.000Z` : null,
-      },
-      420,
-    );
-
-    setPrescricoes((atual) => [novaPrescricao, ...atual]);
-    setEnviando(false);
-    setModalAberto(false);
-    setAvisoDeGravacao(true);
+    setErroDoEnvio(null);
+    try {
+      await criarPrescricao({
+        pacienteId: pacienteSelecionadoId,
+        medicamentoId: formulario.medicamentoId,
+        posologia: previaDaPosologia,
+        iniciadaEm: formulario.iniciadaEm,
+        prescritaPorId: formulario.prescritaPorId,
+      });
+      setModalAberto(false);
+      await carregarPrescricoes(pacienteSelecionadoId);
+    } catch (erro) {
+      setErroDoEnvio(
+        erro instanceof ErroDaFonte ? erro.message : 'Não foi possível gravar a prescrição.',
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -216,115 +241,152 @@ export default function PaginaDePrescricoes() {
         titulo="Prescrições"
         descricao="Associa um medicamento, dose, via e posologia a um paciente."
         acao={
-          <Botao onClick={abrirModal} disabled={estado !== 'pronto'}>
+          <Botao onClick={abrirModal} disabled={estado !== 'pronto' || !pacienteSelecionadoId}>
             Nova prescrição
           </Botao>
         }
       />
 
-      {avisoDeGravacao && (
-        <div className="mb-6">
-          <Aviso tom="informacao" titulo="Prescrição adicionada apenas à lista local">
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                Nada foi gravado no servidor. A rota existe (`POST /admin/pacientes/:id/prescricoes`), o que falta é a ligação desta tela — está no quadro.
-              </span>
-              <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
-                Entendi
-              </Botao>
-            </div>
-          </Aviso>
-        </div>
-      )}
-
       {estado === 'carregando' && <Carregando linhas={5} />}
 
       {estado === 'erro' && (
-        <Aviso tom="grave" titulo="Não foi possível carregar as prescrições">
+        <Aviso tom="grave" titulo="Não foi possível carregar os cadastros">
           <div className="flex items-center justify-between gap-4">
             <span>{mensagemDeErro}</span>
-            <Botao variante="secundario" tamanho="compacto" onClick={carregar}>
+            <Botao variante="secundario" tamanho="compacto" onClick={carregarCadastros}>
               Tentar novamente
             </Botao>
           </div>
         </Aviso>
       )}
 
-      {estado === 'pronto' && prescricoes.length === 0 && (
+      {estado === 'pronto' && pacientes.length === 0 && (
         <EstadoVazio
-          titulo="Nenhuma prescrição cadastrada"
-          descricao="Cadastre a primeira prescrição para começar."
-          acao={<Botao onClick={abrirModal}>Nova prescrição</Botao>}
+          titulo="Nenhum paciente cadastrado"
+          descricao="Cadastre um paciente antes de registrar uma prescrição."
         />
       )}
 
-      {estado === 'pronto' && prescricoes.length > 0 && (
+      {estado === 'pronto' && pacientes.length > 0 && (
         <>
-          {/*
-            Os dois últimos números são de COBERTURA, não de contagem: a mesma lista de
-            prescrições pode ser um paciente com oito medicamentos ou oito pacientes
-            com um, e o total não separa os dois casos. É a diferença entre um serviço
-            pequeno e um paciente polimedicado, que é exatamente quem dá interação.
-          */}
-          <LinhaDeIndicadores forma="separado">
-            <CartaoDeIndicador
-              destaque
-              rotulo="Prescrições cadastradas"
-              valor={prescricoes.length}
-              tom="neutro"
-            />
-            <CartaoDeIndicador
-              rotulo="Ativas"
-              valor={prescricoes.filter((p) => p.periodoFim === null).length}
-              apoio="sem data de fim registrada"
-              tom="neutro"
-            />
-            <CartaoDeIndicador
-              rotulo="Pacientes distintos"
-              valor={new Set(prescricoes.map((p) => p.pacienteNome)).size}
-              apoio="com pelo menos uma prescrição"
-              tom="neutro"
-            />
-            <CartaoDeIndicador
-              rotulo="Medicamentos distintos"
-              valor={new Set(prescricoes.map((p) => p.medicamentoNome)).size}
-              tom="neutro"
-            />
-          </LinhaDeIndicadores>
+          <div className="mb-6 flex flex-col gap-1.5 sm:max-w-sm">
+            <label htmlFor="prescricao-paciente-ativo" className="text-sm font-medium text-[var(--color-texto)]">
+              Paciente
+            </label>
+            <select
+              id="prescricao-paciente-ativo"
+              value={pacienteSelecionadoId}
+              onChange={(evento) => setPacienteSelecionadoId(evento.target.value)}
+              className={juntar(
+                'rounded-[var(--radius-sistema)] border border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)]',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+                'focus:border-[var(--color-texto-suave)]',
+              )}
+            >
+              {pacientes.map((paciente) => (
+                <option key={paciente.id} value={paciente.id}>
+                  {paciente.nome}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <Bloco
-            titulo="Todas as prescrições"
-            descricao="Medicamento, dose, via e posologia de cada prescrição cadastrada."
-            semPadding
-          >
-            <Tabela rotulo="Prescrições cadastradas" larguraMinima="56rem">
-              <CabecalhoDaTabela colunas={[
-                  { rotulo: 'Paciente', largura: '16rem' },
-                  { rotulo: 'Medicamento', largura: '12rem' },
-                  { rotulo: 'Dose', largura: '6rem' },
-                  { rotulo: 'Via', largura: '6rem' },
-                  { rotulo: 'Posologia' },
-                ]} />
-              <tbody>
-                {prescricoes.map((prescricao) => (
-                  <LinhaDaTabela key={prescricao.id}>
-                    <Celula>{prescricao.pacienteNome}</Celula>
-                    <Celula>{prescricao.medicamentoNome}</Celula>
-                    <Celula mono>{prescricao.dose}</Celula>
-                    <Celula>{prescricao.via}</Celula>
-                    <Celula>{prescricao.posologia}</Celula>
-                  </LinhaDaTabela>
-                ))}
-              </tbody>
-            </Tabela>
-          </Bloco>
+          {estadoDaLista === 'carregando' && <Carregando linhas={5} />}
+
+          {estadoDaLista === 'erro' && (
+            <Aviso tom="grave" titulo="Não foi possível carregar as prescrições">
+              <div className="flex items-center justify-between gap-4">
+                <span>{mensagemDeErroDaLista}</span>
+                <Botao
+                  variante="secundario"
+                  tamanho="compacto"
+                  onClick={() => carregarPrescricoes(pacienteSelecionadoId)}
+                >
+                  Tentar novamente
+                </Botao>
+              </div>
+            </Aviso>
+          )}
+
+          {estadoDaLista === 'pronto' && prescricoes.length === 0 && (
+            <EstadoVazio
+              titulo="Nenhuma prescrição cadastrada"
+              descricao={`Cadastre a primeira prescrição de ${pacienteSelecionado?.nome ?? 'quem está selecionado'} para começar.`}
+              acao={<Botao onClick={abrirModal}>Nova prescrição</Botao>}
+            />
+          )}
+
+          {estadoDaLista === 'pronto' && prescricoes.length > 0 && (
+            <>
+              {/*
+                "Sem prescritor registrado" no lugar de "pacientes distintos": a lista já
+                está presa a um paciente só, então contar pacientes distintos aqui sempre
+                daria 1. Quem assinou é a lacuna que de fato varia — e que importa saber
+                que existe.
+              */}
+              <LinhaDeIndicadores forma="separado">
+                <CartaoDeIndicador
+                  destaque
+                  rotulo="Prescrições cadastradas"
+                  valor={indicadores.total}
+                  tom="neutro"
+                />
+                <CartaoDeIndicador
+                  rotulo="Ativas"
+                  valor={indicadores.ativas}
+                  apoio="sem encerramento registrado"
+                  tom="neutro"
+                />
+                <CartaoDeIndicador
+                  rotulo="Sem prescritor registrado"
+                  valor={indicadores.semPrescritor}
+                  tom={indicadores.semPrescritor > 0 ? 'amarelo' : 'neutro'}
+                />
+                <CartaoDeIndicador
+                  rotulo="Medicamentos distintos"
+                  valor={indicadores.medicamentosDistintos}
+                  tom="neutro"
+                />
+              </LinhaDeIndicadores>
+
+              <Bloco
+                titulo={`Prescrições de ${pacienteSelecionado?.nome ?? ''}`}
+                descricao="Medicamento, prescritor e posologia de cada prescrição cadastrada."
+                semPadding
+              >
+                <Tabela rotulo="Prescrições cadastradas" larguraMinima="56rem">
+                  <CabecalhoDaTabela colunas={[
+                      { rotulo: 'Medicamento', largura: '14rem' },
+                      { rotulo: 'Prescrito por', largura: '12rem' },
+                      { rotulo: 'Início', largura: '8rem' },
+                      { rotulo: 'Situação', largura: '8rem' },
+                      { rotulo: 'Posologia' },
+                    ]} />
+                  <tbody>
+                    {prescricoes.map((prescricao) => (
+                      <LinhaDaTabela key={prescricao.id}>
+                        <Celula>
+                          {prescricao.medicamento.nome}
+                          {prescricao.medicamento.principioAtivo ? ` (${prescricao.medicamento.principioAtivo})` : ''}
+                        </Celula>
+                        <Celula>{prescricao.prescritaPor?.nome ?? 'Não registrado'}</Celula>
+                        <Celula mono inteira>{formatarData(prescricao.iniciadaEm)}</Celula>
+                        <Celula>{prescricao.ativa ? 'Ativa' : 'Encerrada'}</Celula>
+                        <Celula>{prescricao.posologia}</Celula>
+                      </LinhaDaTabela>
+                    ))}
+                  </tbody>
+                </Tabela>
+              </Bloco>
+            </>
+          )}
         </>
       )}
 
       <Modal
         aberto={modalAberto}
         titulo="Nova prescrição"
-        descricao="Todos os campos marcados com * são obrigatórios. Dado sintético, não é gravado no servidor."
+        descricao={`Todos os campos marcados com * são obrigatórios. Gravada para ${pacienteSelecionado?.nome ?? 'o paciente selecionado'}.`}
         aoFechar={fecharModal}
         rodape={
           <>
@@ -344,15 +406,11 @@ export default function PaginaDePrescricoes() {
             void enviar();
           }}
         >
-          <Campo
-            rotulo="Paciente *"
-            ajuda="Digite o nome como está no cadastro de pacientes; os cadastros ainda não são ligados entre si."
-            value={formulario.pacienteNome}
-            onChange={(evento) =>
-              setFormulario((atual) => ({ ...atual, pacienteNome: evento.target.value }))
-            }
-            erro={erros.pacienteNome}
-          />
+          {erroDoEnvio && (
+            <Aviso tom="grave" titulo="Não foi possível gravar a prescrição">
+              {erroDoEnvio}
+            </Aviso>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="prescricao-medicamento" className="text-sm font-medium text-[var(--color-texto)]">
@@ -361,7 +419,9 @@ export default function PaginaDePrescricoes() {
             <select
               id="prescricao-medicamento"
               value={formulario.medicamentoId}
-              onChange={(evento) => selecionarMedicamento(evento.target.value)}
+              onChange={(evento) =>
+                setFormulario((atual) => ({ ...atual, medicamentoId: evento.target.value }))
+              }
               className={juntar(
                 'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)]',
                 'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
@@ -409,7 +469,7 @@ export default function PaginaDePrescricoes() {
             <textarea
               id="prescricao-posologia"
               rows={3}
-              placeholder="Ex.: 1 comprimido a cada 8 horas, se náusea"
+              placeholder="Ex.: a cada 8 horas, se náusea"
               value={formulario.posologia}
               onChange={(evento) =>
                 setFormulario((atual) => ({ ...atual, posologia: evento.target.value }))
@@ -430,26 +490,54 @@ export default function PaginaDePrescricoes() {
             )}
           </div>
 
+          {/* O banco só tem coluna para `posologia` — dose e via não têm campo
+              próprio ainda, então viajam compostas dentro dela. Sem esta prévia, a
+              composição seria invisível para quem prescreve. */}
+          <Aviso tom="informacao" titulo="Será gravado na posologia">
+            <p className="font-mono text-sm text-[var(--color-texto)]">
+              {previaDaPosologia || 'Preencha dose, via e posologia para ver a prévia.'}
+            </p>
+            <p className="mt-1 text-xs">
+              O banco ainda não tem coluna própria para dose e via — por isso elas entram
+              compostas dentro do texto de posologia.
+            </p>
+          </Aviso>
+
           <Campo
             rotulo="Início do período *"
             type="date"
-            value={formulario.periodoInicio}
+            value={formulario.iniciadaEm}
             onChange={(evento) =>
-              setFormulario((atual) => ({ ...atual, periodoInicio: evento.target.value }))
+              setFormulario((atual) => ({ ...atual, iniciadaEm: evento.target.value }))
             }
-            erro={erros.periodoInicio}
+            erro={erros.iniciadaEm}
           />
 
-          <Campo
-            rotulo="Fim do período"
-            ajuda="Deixe em branco para uso contínuo ou conforme necessário."
-            type="date"
-            value={formulario.periodoFim}
-            onChange={(evento) =>
-              setFormulario((atual) => ({ ...atual, periodoFim: evento.target.value }))
-            }
-            erro={erros.periodoFim}
-          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="prescricao-prescritor" className="text-sm font-medium text-[var(--color-texto)]">
+              Prescrito por
+            </label>
+            <select
+              id="prescricao-prescritor"
+              value={formulario.prescritaPorId}
+              onChange={(evento) =>
+                setFormulario((atual) => ({ ...atual, prescritaPorId: evento.target.value }))
+              }
+              className={juntar(
+                'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)]',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+                'border-[var(--color-borda-forte)] focus:border-[var(--color-texto-suave)]',
+              )}
+            >
+              <option value="">Sem prescritor registrado</option>
+              {prescritoresAptos.map((pessoa) => (
+                <option key={pessoa.profissionalId} value={pessoa.profissionalId ?? ''}>
+                  {pessoa.nome ?? 'Sem nome'}
+                  {pessoa.registroDoConselho ? ` — ${pessoa.registroDoConselho}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
         </form>
       </Modal>
     </>

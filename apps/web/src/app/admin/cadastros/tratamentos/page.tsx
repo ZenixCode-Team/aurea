@@ -3,14 +3,12 @@
 /**
  * Cadastro de tratamentos.
  *
- * Não existe endpoint de escrita para tratamento — a API só devolve o que veio
- * do seed. Esta tela guarda o cadastro em estado local e diz isso a cada envio.
- *
- * O protocolo vem de `buscarProtocolos()`, a mesma fronteira que o resto do
- * sistema usa — trocar a origem na Onda F não muda esta tela. O paciente é texto
- * livre: os cinco cadastros desta onda ainda não compartilham uma base de dados
- * entre si, então não há como este formulário saber que nome já existe em
- * Pacientes sem inventar uma integração que não existe de verdade.
+ * Paciente, protocolo e médico responsável são escolhidos por id a partir das
+ * listas reais (`buscarPacientesCadastrados`, `buscarProtocolos`, `buscarEquipe`) —
+ * nome digitado à mão não aponta para ninguém, é por isso que este formulário
+ * nunca gravou nada antes. O envio chama `criarTratamento` de verdade e, em
+ * sucesso, a lista é recarregada da API — sem inserção otimista, porque quem
+ * decide o formato definitivo da linha é o servidor, não este componente.
  *
  * Composição conforme o ADR-004: cabeçalho com trilha e contexto, linha de
  * indicadores e a lista dentro de um bloco identificado.
@@ -32,68 +30,32 @@ import {
   juntar,
 } from '@/componentes/sistema/primitivos';
 import { formatarData } from '@/sistema/formato';
-import { ErroDaFonte, buscarProtocolos } from '@/sistema/fonte';
+import {
+  ErroDaFonte,
+  buscarEquipe,
+  buscarPacientesCadastrados,
+  buscarProtocolos,
+  buscarTratamentosCadastrados,
+  criarTratamento,
+} from '@/sistema/fonte';
+import type { PacienteCadastrado, PessoaDaEquipe, TratamentoCadastrado } from '@/sistema/fonte';
 import type { Protocolo } from '@/sistema/tipos';
-
-/* ==========================================================================
-   Dados — sintéticos, locais, sem servidor
-   ========================================================================== */
-
-type EstadoDoTratamento = 'EM_ANDAMENTO' | 'CONCLUIDO' | 'INTERROMPIDO';
-
-const ROTULO_DO_ESTADO: Record<EstadoDoTratamento, string> = {
-  EM_ANDAMENTO: 'Em andamento',
-  CONCLUIDO: 'Concluído',
-  INTERROMPIDO: 'Interrompido',
-};
-
-interface TratamentoCadastrado {
-  readonly id: string;
-  readonly pacienteNome: string;
-  readonly protocoloNome: string;
-  readonly medicoAssistente: string;
-  readonly iniciadoEm: string;
-  readonly estado: EstadoDoTratamento;
-}
-
-const SEMENTE_DE_TRATAMENTOS: readonly TratamentoCadastrado[] = [
-  {
-    id: 'trat-seed-1',
-    pacienteNome: 'Marta Ferreira (fictícia)',
-    protocoloNome: 'Protocolo de demonstração',
-    medicoAssistente: 'Médico de demonstração',
-    iniciadoEm: '2026-05-31T12:00:00.000Z',
-    estado: 'EM_ANDAMENTO',
-  },
-  {
-    id: 'trat-seed-2',
-    pacienteNome: 'Antônio Reis (fictício)',
-    protocoloNome: 'AC-T (demonstração)',
-    medicoAssistente: 'Médico de demonstração',
-    iniciadoEm: '2026-03-10T12:00:00.000Z',
-    estado: 'CONCLUIDO',
-  },
-];
-
-function comAtraso<T>(valor: T, ms = 220): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(valor), ms));
-}
 
 /* ==========================================================================
    Formulário
    ========================================================================== */
 
 interface FormularioDeTratamento {
-  pacienteNome: string;
+  pacienteId: string;
   protocoloId: string;
-  medicoAssistente: string;
+  medicoResponsavelId: string;
   dataDeInicio: string;
 }
 
 const FORMULARIO_VAZIO: FormularioDeTratamento = {
-  pacienteNome: '',
+  pacienteId: '',
   protocoloId: '',
-  medicoAssistente: '',
+  medicoResponsavelId: '',
   dataDeInicio: '',
 };
 
@@ -101,9 +63,9 @@ type ErrosDoFormulario = Partial<Record<keyof FormularioDeTratamento, string>>;
 
 function validar(formulario: FormularioDeTratamento): ErrosDoFormulario {
   const erros: ErrosDoFormulario = {};
-  if (!formulario.pacienteNome.trim()) erros.pacienteNome = 'Informe o nome do paciente.';
+  if (!formulario.pacienteId) erros.pacienteId = 'Selecione um paciente.';
   if (!formulario.protocoloId) erros.protocoloId = 'Selecione um protocolo.';
-  if (!formulario.medicoAssistente.trim()) erros.medicoAssistente = 'Informe o médico assistente.';
+  // Médico responsável é o único campo opcional: a API aceita tratamento sem um.
   if (!formulario.dataDeInicio) erros.dataDeInicio = 'Informe a data de início.';
   return erros;
 }
@@ -118,13 +80,15 @@ export default function PaginaDeTratamentos() {
   const [estado, setEstado] = useState<EstadoDeCarregamento>('carregando');
   const [mensagemDeErro, setMensagemDeErro] = useState<string | null>(null);
   const [protocolos, setProtocolos] = useState<readonly Protocolo[]>([]);
+  const [pacientes, setPacientes] = useState<readonly PacienteCadastrado[]>([]);
+  const [medicos, setMedicos] = useState<readonly PessoaDaEquipe[]>([]);
   const [tratamentos, setTratamentos] = useState<readonly TratamentoCadastrado[]>([]);
 
   const [modalAberto, setModalAberto] = useState(false);
   const [formulario, setFormulario] = useState<FormularioDeTratamento>(FORMULARIO_VAZIO);
   const [erros, setErros] = useState<ErrosDoFormulario>({});
   const [enviando, setEnviando] = useState(false);
-  const [avisoDeGravacao, setAvisoDeGravacao] = useState(false);
+  const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
 
   useEffect(() => {
     carregar();
@@ -133,15 +97,28 @@ export default function PaginaDeTratamentos() {
   function carregar() {
     setEstado('carregando');
     setMensagemDeErro(null);
-    Promise.all([buscarProtocolos(), comAtraso(SEMENTE_DE_TRATAMENTOS)])
-      .then(([protocolosCarregados, tratamentosCarregados]) => {
+    Promise.all([
+      buscarProtocolos(),
+      buscarPacientesCadastrados(),
+      buscarEquipe(),
+      buscarTratamentosCadastrados(),
+    ])
+      .then(([protocolosCarregados, pacientesCarregados, equipeCarregada, tratamentosCarregados]) => {
         setProtocolos(protocolosCarregados);
+        setPacientes(pacientesCarregados);
+        // Quem não tem `profissionalId` não tem ficha de profissional — não pode
+        // assinar como médico responsável, então nem entra na lista de escolha.
+        setMedicos(
+          equipeCarregada.filter(
+            (pessoa) => pessoa.funcao === 'MEDICO' && pessoa.profissionalId !== null,
+          ),
+        );
         setTratamentos(tratamentosCarregados);
         setEstado('pronto');
       })
       .catch((erro: unknown) => {
         setMensagemDeErro(
-          erro instanceof ErroDaFonte ? erro.message : 'Não foi possível carregar os protocolos.',
+          erro instanceof ErroDaFonte ? erro.message : 'Não foi possível carregar os tratamentos.',
         );
         setEstado('erro');
       });
@@ -150,6 +127,7 @@ export default function PaginaDeTratamentos() {
   function abrirModal() {
     setFormulario(FORMULARIO_VAZIO);
     setErros({});
+    setErroDoEnvio(null);
     setModalAberto(true);
   }
 
@@ -163,27 +141,28 @@ export default function PaginaDeTratamentos() {
     setErros(errosEncontrados);
     if (Object.keys(errosEncontrados).length > 0) return;
 
-    const protocolo = protocolos.find((item) => item.id === formulario.protocoloId);
-    if (!protocolo) return;
-
     setEnviando(true);
-    const novoTratamento: TratamentoCadastrado = await comAtraso(
-      {
-        id: crypto.randomUUID(),
-        pacienteNome: formulario.pacienteNome.trim(),
-        protocoloNome: protocolo.nome,
-        medicoAssistente: formulario.medicoAssistente.trim(),
-        iniciadoEm: `${formulario.dataDeInicio}T12:00:00.000Z`,
-        estado: 'EM_ANDAMENTO',
-      },
-      420,
-    );
-
-    setTratamentos((atual) => [novoTratamento, ...atual]);
-    setEnviando(false);
-    setModalAberto(false);
-    setAvisoDeGravacao(true);
+    setErroDoEnvio(null);
+    try {
+      await criarTratamento({
+        pacienteId: formulario.pacienteId,
+        protocoloId: formulario.protocoloId,
+        medicoResponsavelId: formulario.medicoResponsavelId,
+        iniciadoEm: formulario.dataDeInicio,
+      });
+      // Otimista aqui seria inventar o formato da linha; o servidor decide.
+      setTratamentos(await buscarTratamentosCadastrados());
+      setModalAberto(false);
+    } catch (erro: unknown) {
+      setErroDoEnvio(
+        erro instanceof ErroDaFonte ? erro.message : 'Não foi possível salvar o tratamento.',
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
+
+  const totalAtivos = tratamentos.filter((tratamento) => tratamento.ativo).length;
 
   return (
     <>
@@ -194,28 +173,13 @@ export default function PaginaDeTratamentos() {
           { rotulo: 'Tratamentos' },
         ]}
         titulo="Tratamentos"
-        descricao="Liga um paciente a um protocolo e a um médico assistente."
+        descricao="Liga um paciente a um protocolo e a um médico responsável."
         acao={
           <Botao onClick={abrirModal} disabled={estado !== 'pronto'}>
             Novo tratamento
           </Botao>
         }
       />
-
-      {avisoDeGravacao && (
-        <div className="mb-6">
-          <Aviso tom="informacao" titulo="Tratamento adicionado apenas à lista local">
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                Nada foi gravado no servidor. A rota existe (`POST /admin/tratamentos`), o que falta é a ligação desta tela — está no quadro.
-              </span>
-              <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
-                Entendi
-              </Botao>
-            </div>
-          </Aviso>
-        </div>
-      )}
 
       {estado === 'carregando' && <Carregando linhas={5} />}
 
@@ -240,16 +204,6 @@ export default function PaginaDeTratamentos() {
 
       {estado === 'pronto' && tratamentos.length > 0 && (
         <>
-          {/*
-            O total e as três populações que o compõem — o recorte da referência de
-            dashboard, e aqui ele é literal: cada estado pede uma ação diferente. Em
-            andamento é quem o plantão acompanha hoje; concluído sai da fila sem
-            sumir do histórico; interrompido é o único que pede alguém perguntando
-            por quê.
-
-            Somam o total de propósito. A contagem que interessa não é "quantos
-            existem", é como eles se dividem.
-          */}
           <LinhaDeIndicadores forma="separado">
             <CartaoDeIndicador
               destaque
@@ -258,20 +212,14 @@ export default function PaginaDeTratamentos() {
               tom="neutro"
             />
             <CartaoDeIndicador
-              rotulo="Em andamento"
-              valor={tratamentos.filter((t) => t.estado === 'EM_ANDAMENTO').length}
+              rotulo="Ativos"
+              valor={totalAtivos}
               apoio="acompanhados pelo plantão"
               tom="neutro"
             />
             <CartaoDeIndicador
-              rotulo="Concluídos"
-              valor={tratamentos.filter((t) => t.estado === 'CONCLUIDO').length}
-              tom="neutro"
-            />
-            <CartaoDeIndicador
-              rotulo="Interrompidos"
-              valor={tratamentos.filter((t) => t.estado === 'INTERROMPIDO').length}
-              apoio="encerrados antes do previsto"
+              rotulo="Inativos"
+              valor={tratamentos.length - totalAtivos}
               tom="neutro"
             />
           </LinhaDeIndicadores>
@@ -291,10 +239,10 @@ export default function PaginaDeTratamentos() {
               <tbody>
                 {tratamentos.map((tratamento) => (
                   <LinhaDaTabela key={tratamento.id}>
-                    <Celula>{tratamento.pacienteNome}</Celula>
-                    <Celula>{tratamento.protocoloNome}</Celula>
+                    <Celula>{tratamento.paciente.nome}</Celula>
+                    <Celula>{tratamento.protocolo.nome}</Celula>
                     <Celula mono inteira>{formatarData(tratamento.iniciadoEm)}</Celula>
-                    <Celula>{ROTULO_DO_ESTADO[tratamento.estado]}</Celula>
+                    <Celula>{tratamento.ativo ? 'Ativo' : 'Inativo'}</Celula>
                   </LinhaDaTabela>
                 ))}
               </tbody>
@@ -306,7 +254,7 @@ export default function PaginaDeTratamentos() {
       <Modal
         aberto={modalAberto}
         titulo="Novo tratamento"
-        descricao="Todos os campos são obrigatórios. Dado sintético, não é gravado no servidor."
+        descricao="Todos os campos são obrigatórios, exceto o médico responsável."
         aoFechar={fecharModal}
         rodape={
           <>
@@ -326,15 +274,43 @@ export default function PaginaDeTratamentos() {
             void enviar();
           }}
         >
-          <Campo
-            rotulo="Paciente *"
-            ajuda="Digite o nome como está no cadastro de pacientes; os cadastros ainda não são ligados entre si."
-            value={formulario.pacienteNome}
-            onChange={(evento) =>
-              setFormulario((atual) => ({ ...atual, pacienteNome: evento.target.value }))
-            }
-            erro={erros.pacienteNome}
-          />
+          {erroDoEnvio && (
+            <Aviso tom="grave" titulo="Não foi possível salvar">
+              {erroDoEnvio}
+            </Aviso>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="tratamento-paciente" className="text-sm font-medium text-[var(--color-texto)]">
+              Paciente *
+            </label>
+            <select
+              id="tratamento-paciente"
+              value={formulario.pacienteId}
+              onChange={(evento) =>
+                setFormulario((atual) => ({ ...atual, pacienteId: evento.target.value }))
+              }
+              className={juntar(
+                'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)]',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+                erros.pacienteId
+                  ? 'border-[var(--color-risco-vermelho)]'
+                  : 'border-[var(--color-borda-forte)] focus:border-[var(--color-texto-suave)]',
+              )}
+            >
+              <option value="">Selecione…</option>
+              {pacientes.map((paciente) => (
+                <option key={paciente.id} value={paciente.id}>
+                  {paciente.nome}
+                </option>
+              ))}
+            </select>
+            {erros.pacienteId && (
+              <p role="alert" className="text-xs text-[var(--color-risco-vermelho)]">
+                {erros.pacienteId}
+              </p>
+            )}
+          </div>
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="tratamento-protocolo" className="text-sm font-medium text-[var(--color-texto)]">
@@ -368,14 +344,30 @@ export default function PaginaDeTratamentos() {
             )}
           </div>
 
-          <Campo
-            rotulo="Médico assistente *"
-            value={formulario.medicoAssistente}
-            onChange={(evento) =>
-              setFormulario((atual) => ({ ...atual, medicoAssistente: evento.target.value }))
-            }
-            erro={erros.medicoAssistente}
-          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="tratamento-medico" className="text-sm font-medium text-[var(--color-texto)]">
+              Médico responsável
+            </label>
+            <select
+              id="tratamento-medico"
+              value={formulario.medicoResponsavelId}
+              onChange={(evento) =>
+                setFormulario((atual) => ({ ...atual, medicoResponsavelId: evento.target.value }))
+              }
+              className={juntar(
+                'rounded-[var(--radius-sistema)] border bg-[var(--color-superficie-alta)]',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+                'border-[var(--color-borda-forte)] focus:border-[var(--color-texto-suave)]',
+              )}
+            >
+              <option value="">Sem médico responsável definido</option>
+              {medicos.map((medico) => (
+                <option key={medico.profissionalId} value={medico.profissionalId ?? ''}>
+                  {medico.nome}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <Campo
             rotulo="Data de início *"

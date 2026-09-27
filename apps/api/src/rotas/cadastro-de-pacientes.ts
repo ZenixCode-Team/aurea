@@ -179,6 +179,15 @@ export async function rotasDeCadastroDePacientes(app: FastifyInstance) {
         sexo: true,
         diagnostico: true,
         criadoEm: true,
+        /* Duas LACUNAS que a tela de cadastro mostra como número: quem não tem hábito
+           intestinal basal registrado não pode ser avaliado para diarreia (a regra
+           compara com o basal), e quem não tem contato de emergência deixa a equipe sem
+           para quem ligar quando o paciente não responde. Ambas saem daqui porque contar
+           ausência na tela exigiria baixar a base inteira. */
+        habitoIntestinalBasal: true,
+        _count: {
+          select: { contatos: { where: { tipo: 'CONTATO_DE_EMERGENCIA' } } },
+        },
         usuario: { select: { cpf: true } },
         tratamentos: {
           where: { encerradoEm: null },
@@ -202,6 +211,8 @@ export async function rotasDeCadastroDePacientes(app: FastifyInstance) {
         dataNascimento: paciente.dataNascimento,
         sexo: paciente.sexo,
         diagnostico: paciente.diagnostico,
+        habitoIntestinalBasal: paciente.habitoIntestinalBasal,
+        temContatoDeEmergencia: paciente._count.contatos > 0,
         protocolo: paciente.tratamentos[0]?.protocolo ?? null,
       })),
     };

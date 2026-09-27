@@ -3,8 +3,14 @@
 /**
  * Cadastro de equipe — profissionais e usuários do sistema.
  *
- * Não existe endpoint de escrita para profissional — a API só devolve o que veio
- * do seed. Esta tela guarda o cadastro em estado local e diz isso a cada envio.
+ * Esta tela passou meses dizendo que "não existe endpoint de escrita para
+ * profissional". Era falso: `POST /admin/usuarios/profissional` existe desde a Onda F.
+ * O que faltava era a ligação — e o comentário desatualizado foi o que impediu que
+ * alguém procurasse. Cadastro guardado em `useState` desaparece no recarregamento.
+ *
+ * A conta nasce com `perfil` e `senhaProvisoria`, que o formulário não pedia. Sem os
+ * dois a API recusa, e é por isso que eles apareceram aqui junto com a ligação: não são
+ * enfeite de formulário, são o que faz a conta existir.
  *
  * A regra do produto que a tela precisa deixar visível: quem edita o algoritmo
  * não atende plantão. São responsabilidades separadas de propósito, e a API
@@ -31,54 +37,17 @@ import {
   juntar,
 } from '@/componentes/sistema/primitivos';
 import { ROTULO_DA_FUNCAO } from '@/sistema/formato';
+import {
+  ErroDaFonte,
+  buscarEquipe,
+  criarProfissional,
+  type PessoaDaEquipe,
+} from '@/sistema/fonte';
 import type { FuncaoProfissional, Permissao } from '@/sistema/tipos';
 
 /* ==========================================================================
-   Dados — sintéticos, locais, sem servidor
+   Opções do formulário
    ========================================================================== */
-
-interface ProfissionalCadastrado {
-  readonly id: string;
-  readonly nome: string;
-  readonly funcao: FuncaoProfissional;
-  readonly registroDoConselho: string;
-  readonly email: string;
-  readonly permissoes: readonly Permissao[];
-}
-
-const SEMENTE_DE_PROFISSIONAIS: readonly ProfissionalCadastrado[] = [
-  {
-    id: 'prof-seed-1',
-    nome: 'Enfermeira de demonstração',
-    funcao: 'ENFERMEIRO',
-    registroDoConselho: 'COREN-XX 000000',
-    email: 'enfermagem@aurea.local',
-    permissoes: ['ATENDER_PLANTAO', 'VER_HISTORICO_DE_PACIENTE', 'REGISTRAR_INTERVENCAO'],
-  },
-  {
-    id: 'prof-seed-2',
-    nome: 'Orientador de demonstração',
-    funcao: 'MEDICO',
-    registroDoConselho: 'CRM-XX 000000',
-    email: 'admin@aurea.local',
-    permissoes: [
-      'EDITAR_ALGORITMO',
-      'PUBLICAR_ALGORITMO',
-      'EDITAR_ORIENTACAO',
-      'GERENCIAR_CADASTROS',
-      'GERENCIAR_USUARIOS',
-      'EXPORTAR_CONJUNTO_DE_PESQUISA',
-    ],
-  },
-  {
-    id: 'prof-seed-3',
-    nome: 'Nutricionista de demonstração',
-    funcao: 'NUTRICIONISTA',
-    registroDoConselho: 'CRN-XX 000000',
-    email: 'nutricao@aurea.local',
-    permissoes: ['VER_HISTORICO_DE_PACIENTE'],
-  },
-];
 
 const OPCOES_DE_FUNCAO: readonly FuncaoProfissional[] = [
   'MEDICO',
@@ -143,10 +112,6 @@ const PERMISSOES: readonly DefinicaoDePermissao[] = [
   },
 ];
 
-function comAtraso<T>(valor: T, ms = 220): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(valor), ms));
-}
-
 /* ==========================================================================
    Formulário
    ========================================================================== */
@@ -156,7 +121,14 @@ interface FormularioDeProfissional {
   funcao: FuncaoProfissional;
   registroDoConselho: string;
   email: string;
+  /**
+   * ADMINISTRADOR abre a administração inteira; PROFISSIONAL depende das permissões
+   * marcadas abaixo. São coisas diferentes, e a API não tem padrão de propósito — quem
+   * cadastra precisa dizer qual das duas está criando.
+   */
+  perfil: 'PROFISSIONAL' | 'ADMINISTRADOR';
   permissoes: readonly Permissao[];
+  senhaProvisoria: string;
 }
 
 const FORMULARIO_VAZIO: FormularioDeProfissional = {
@@ -164,11 +136,16 @@ const FORMULARIO_VAZIO: FormularioDeProfissional = {
   funcao: 'MEDICO',
   registroDoConselho: '',
   email: '',
+  perfil: 'PROFISSIONAL',
   permissoes: [],
+  senhaProvisoria: '',
 };
 
+/** O mesmo piso que a API cobra. Repetido aqui para o erro aparecer antes do 400. */
+const MINIMO_DA_SENHA_PROVISORIA = 8;
+
 type ErrosDoFormulario = Partial<
-  Record<'nome' | 'registroDoConselho' | 'email' | 'permissoes', string>
+  Record<'nome' | 'registroDoConselho' | 'email' | 'permissoes' | 'senhaProvisoria', string>
 >;
 
 const PADRAO_DE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -189,6 +166,9 @@ function validar(formulario: FormularioDeProfissional): ErrosDoFormulario {
   } else if (!PADRAO_DE_EMAIL.test(formulario.email.trim())) {
     erros.email = 'E-mail inválido.';
   }
+  if (formulario.senhaProvisoria.length < MINIMO_DA_SENHA_PROVISORIA) {
+    erros.senhaProvisoria = `A senha provisória precisa de pelo menos ${MINIMO_DA_SENHA_PROVISORIA} caracteres.`;
+  }
   if (temConflito(formulario.permissoes)) {
     erros.permissoes = 'Remova uma das duas permissões em conflito antes de salvar.';
   }
@@ -204,27 +184,32 @@ type EstadoDeCarregamento = 'carregando' | 'pronto' | 'erro';
 
 export default function PaginaDeEquipe() {
   const [estado, setEstado] = useState<EstadoDeCarregamento>('carregando');
-  const [profissionais, setProfissionais] = useState<readonly ProfissionalCadastrado[]>([]);
+  const [profissionais, setProfissionais] = useState<readonly PessoaDaEquipe[]>([]);
   const [modalAberto, setModalAberto] = useState(false);
   const [formulario, setFormulario] = useState<FormularioDeProfissional>(FORMULARIO_VAZIO);
   const [erros, setErros] = useState<ErrosDoFormulario>({});
   const [enviando, setEnviando] = useState(false);
-  const [avisoDeGravacao, setAvisoDeGravacao] = useState(false);
+  const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
 
   useEffect(() => {
-    comAtraso(SEMENTE_DE_PROFISSIONAIS)
+    carregar();
+  }, []);
+
+  function carregar() {
+    return buscarEquipe()
       .then((dados) => {
         setProfissionais(dados);
         setEstado('pronto');
       })
       .catch(() => setEstado('erro'));
-  }, []);
+  }
 
   const conflitoAtivo = useMemo(() => temConflito(formulario.permissoes), [formulario.permissoes]);
 
   function abrirModal() {
     setFormulario(FORMULARIO_VAZIO);
     setErros({});
+    setErroDoEnvio(null);
     setModalAberto(true);
   }
 
@@ -248,22 +233,32 @@ export default function PaginaDeEquipe() {
     if (Object.keys(errosEncontrados).length > 0) return;
 
     setEnviando(true);
-    const novoProfissional: ProfissionalCadastrado = await comAtraso(
-      {
-        id: crypto.randomUUID(),
+    setErroDoEnvio(null);
+
+    try {
+      await criarProfissional({
         nome: formulario.nome.trim(),
+        email: formulario.email.trim(),
         funcao: formulario.funcao,
         registroDoConselho: formulario.registroDoConselho.trim(),
-        email: formulario.email.trim(),
+        perfil: formulario.perfil,
         permissoes: formulario.permissoes,
-      },
-      420,
-    );
+        senhaProvisoria: formulario.senhaProvisoria,
+      });
 
-    setProfissionais((atual) => [novoProfissional, ...atual]);
-    setEnviando(false);
-    setModalAberto(false);
-    setAvisoDeGravacao(true);
+      /* A lista volta do servidor, não do que acabei de digitar: é a única forma de a
+         tela mostrar o que EXISTE, e não o que eu quis que existisse. */
+      await carregar();
+      setModalAberto(false);
+    } catch (erro) {
+      setErroDoEnvio(
+        erro instanceof ErroDaFonte
+          ? erro.message
+          : 'Não foi possível cadastrar. Tente novamente.',
+      );
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -278,21 +273,6 @@ export default function PaginaDeEquipe() {
         descricao="Profissionais e usuários do sistema, com função e permissões de acesso."
         acao={<Botao onClick={abrirModal}>Novo profissional</Botao>}
       />
-
-      {avisoDeGravacao && (
-        <div className="mb-6">
-          <Aviso tom="informacao" titulo="Profissional adicionado apenas à lista local">
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                Nada foi gravado no servidor. A rota existe (`POST /admin/usuarios/profissional`), o que falta é a ligação desta tela — está no quadro.
-              </span>
-              <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
-                Entendi
-              </Botao>
-            </div>
-          </Aviso>
-        </div>
-      )}
 
       {estado === 'carregando' && <Carregando linhas={5} />}
 
@@ -342,7 +322,7 @@ export default function PaginaDeEquipe() {
             />
             <CartaoDeIndicador
               rotulo="Sem registro do conselho"
-              valor={profissionais.filter((p) => p.registroDoConselho.trim().length === 0).length}
+              valor={profissionais.filter((p) => !p.registroDoConselho?.trim()).length}
               apoio="não podem assinar conduta"
               tom="neutro"
             />
@@ -361,12 +341,18 @@ export default function PaginaDeEquipe() {
                   { rotulo: 'E-mail' },
                 ]} />
               <tbody>
-                {profissionais.map((profissional) => (
-                  <LinhaDaTabela key={profissional.id}>
-                    <Celula>{profissional.nome}</Celula>
-                    <Celula>{ROTULO_DA_FUNCAO[profissional.funcao]}</Celula>
-                    <Celula mono>{profissional.registroDoConselho}</Celula>
-                    <Celula>{profissional.email}</Celula>
+                {/*
+                  Conta sem ficha de profissional existe de verdade — o `admin` da seed é
+                  uma. Ela entra no sistema, mas não tem nome, função nem registro, e não
+                  consegue assinar validação clínica. Mostrar o vazio como vazio é o que
+                  torna isso visível; preencher com o e-mail esconderia o problema.
+                */}
+                {profissionais.map((pessoa) => (
+                  <LinhaDaTabela key={pessoa.usuarioId}>
+                    <Celula>{pessoa.nome ?? 'Conta sem ficha de profissional'}</Celula>
+                    <Celula>{pessoa.funcao ? ROTULO_DA_FUNCAO[pessoa.funcao] : '—'}</Celula>
+                    <Celula mono>{pessoa.registroDoConselho ?? '—'}</Celula>
+                    <Celula>{pessoa.email ?? '—'}</Celula>
                   </LinhaDaTabela>
                 ))}
               </tbody>
@@ -378,7 +364,7 @@ export default function PaginaDeEquipe() {
       <Modal
         aberto={modalAberto}
         titulo="Novo profissional"
-        descricao="Todos os campos marcados com * são obrigatórios. Dado sintético, não é gravado no servidor."
+        descricao="Todos os campos marcados com * são obrigatórios. A conta é criada no servidor e já pode entrar."
         aoFechar={fecharModal}
         rodape={
           <>
@@ -447,6 +433,43 @@ export default function PaginaDeEquipe() {
             erro={erros.email}
           />
 
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="profissional-perfil" className="text-sm font-medium text-[var(--color-texto)]">
+              Perfil de acesso *
+            </label>
+            <select
+              id="profissional-perfil"
+              value={formulario.perfil}
+              onChange={(evento) =>
+                setFormulario((atual) => ({
+                  ...atual,
+                  perfil: evento.target.value as FormularioDeProfissional['perfil'],
+                }))
+              }
+              className={juntar(
+                'rounded-[var(--radius-sistema)] border border-[var(--color-borda-forte)] bg-[var(--color-superficie-alta)]',
+                'px-3 py-2.5 text-base text-[var(--color-texto)] transition-colors duration-[var(--tempo-toque)] ease-[var(--ease-interface)]',
+                'focus:border-[var(--color-texto-suave)]',
+              )}
+            >
+              <option value="PROFISSIONAL">Profissional — só o que as permissões abaixo abrirem</option>
+              <option value="ADMINISTRADOR">Administrador — a administração inteira</option>
+            </select>
+          </div>
+
+          <Campo
+            rotulo="Senha provisória *"
+            type="password"
+            autoComplete="new-password"
+            placeholder={`Pelo menos ${MINIMO_DA_SENHA_PROVISORIA} caracteres`}
+            value={formulario.senhaProvisoria}
+            onChange={(evento) =>
+              setFormulario((atual) => ({ ...atual, senhaProvisoria: evento.target.value }))
+            }
+            erro={erros.senhaProvisoria}
+            ajuda="Vale até o primeiro acesso, quando a pessoa é obrigada a trocar. Combine por um canal que não seja o próprio e-mail cadastrado."
+          />
+
           <fieldset className="flex flex-col gap-3 rounded-[var(--radius-sistema)] border border-[var(--color-borda)] p-3">
             <legend className="px-1 text-sm font-medium text-[var(--color-texto)]">Permissões</legend>
 
@@ -478,6 +501,14 @@ export default function PaginaDeEquipe() {
               </p>
             )}
           </fieldset>
+
+          {/* O erro do servidor aparece onde a pessoa está olhando, e com o texto que o
+              servidor escreveu — e-mail repetido tem mensagem própria. */}
+          {erroDoEnvio && (
+            <Aviso tom="grave" titulo="Não foi possível cadastrar">
+              {erroDoEnvio}
+            </Aviso>
+          )}
         </form>
       </Modal>
     </>

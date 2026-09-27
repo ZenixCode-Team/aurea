@@ -103,7 +103,12 @@ export async function rotasDeGestaoDeUsuarios(app: FastifyInstance) {
         criadoEm: true,
         // Nunca `senhaHash` — nem por engano: este `select` é exaustivo de propósito,
         // em vez de usar `include`, que traria a coluna inteira do relacionamento base.
-        profissional: { select: { nome: true, funcao: true, registroDoConselho: true } },
+        /* `id` do profissional é o que outras telas usam para APONTAR para esta pessoa:
+           médico responsável do tratamento, prescritor, quem assina a validação clínica.
+           Sem ele na listagem nenhuma tela conseguia oferecer a escolha — e os
+           formulários de tratamento e de prescrição acabaram pedindo o nome do médico em
+           campo de texto livre, que não serve para gravar. */
+        profissional: { select: { id: true, nome: true, funcao: true, registroDoConselho: true } },
         permissoes: {
           where: { revogadaEm: null },
           select: { permissao: true },
@@ -177,7 +182,7 @@ export async function rotasDeGestaoDeUsuarios(app: FastifyInstance) {
           email: true,
           perfil: true,
           ativo: true,
-          profissional: { select: { nome: true, funcao: true, registroDoConselho: true } },
+          profissional: { select: { id: true, nome: true, funcao: true, registroDoConselho: true } },
           permissoes: { select: { permissao: true } },
         },
       });

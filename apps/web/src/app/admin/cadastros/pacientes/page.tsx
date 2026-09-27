@@ -3,13 +3,20 @@
 /**
  * Cadastro de pacientes.
  *
- * Não existe endpoint de escrita para paciente — a API só devolve o que veio do
- * seed. Esta tela guarda o que for cadastrado em estado local, do jeito que vai
- * funcionar de fato quando a Onda F ligar a gravação, e diz isso a cada envio.
+ * Esta tela dizia que "não existe endpoint de escrita para paciente". Era falso:
+ * `POST /admin/pacientes` cria login e ficha numa transação desde a Onda F. O que
+ * faltava era a ligação — e o comentário desatualizado foi o que impediu que alguém
+ * procurasse.
  *
- * ⚠️ Todo dado aqui é sintético até a aprovação do Comitê de Ética. Nome, CPF e
- * diagnóstico de pessoa real não entram no sistema antes disso — vale para tela,
- * print e apresentação.
+ * ⚠️ O aviso do Comitê de Ética ficou, e agora pesa MAIS, não menos: antes o dado
+ * digitado aqui morria no navegador; agora ele entra no banco. Nome, CPF e diagnóstico
+ * de pessoa real não entram no sistema antes da aprovação — vale para tela, print e
+ * apresentação.
+ *
+ * O paciente entra com senha provisória e é obrigado a trocá-la no primeiro acesso. O
+ * formulário não pedia a senha, e é por isso que a gravação nunca teria funcionado nem
+ * se alguém tivesse trocado o `setState` por uma chamada: faltava o campo que a conta
+ * precisa para existir.
  *
  * Composição conforme o ADR-004: cabeçalho com trilha e contexto, linha de
  * indicadores e a lista dentro de um bloco identificado.
@@ -17,6 +24,12 @@
 
 import { cpfEhValido } from '@aurea/contratos';
 import { useEffect, useState } from 'react';
+import {
+  ErroDaFonte,
+  buscarPacientesCadastrados,
+  criarPaciente,
+  type PacienteCadastrado,
+} from '@/sistema/fonte';
 import { Modal } from '@/componentes/sistema/modal';
 import { Bloco, CabecalhoDePainel, CartaoDeIndicador, LinhaDeIndicadores } from '@/componentes/sistema/painel';
 import {
@@ -32,26 +45,7 @@ import {
   juntar,
 } from '@/componentes/sistema/primitivos';
 import { calcularIdade, formatarCpf } from '@/sistema/formato';
-import type { Contato, Sexo } from '@/sistema/tipos';
-
-/* ==========================================================================
-   Dados — sintéticos, locais, sem servidor
-   ========================================================================== */
-
-interface PacienteCadastrado {
-  readonly id: string;
-  readonly nome: string;
-  readonly cpf: string;
-  readonly dataNascimento: string;
-  readonly sexo: Sexo;
-  readonly diagnostico: string;
-  readonly convenio: string | null;
-  readonly tipoSanguineo: string | null;
-  readonly habitoIntestinalBasal: number | null;
-  readonly protocolo: string | null;
-  readonly contatoDoPaciente: Contato | null;
-  readonly contatoDeEmergencia: Contato | null;
-}
+import type { Sexo } from '@/sistema/tipos';
 
 const ROTULO_DO_SEXO: Record<Sexo, string> = {
   FEMININO: 'Feminino',
@@ -59,55 +53,6 @@ const ROTULO_DO_SEXO: Record<Sexo, string> = {
   OUTRO: 'Outro',
   NAO_INFORMADO: 'Não informado',
 };
-
-const SEMENTE_DE_PACIENTES: readonly PacienteCadastrado[] = [
-  {
-    id: 'pac-seed-1',
-    nome: 'Marta Ferreira (fictícia)',
-    cpf: '12345678909',
-    dataNascimento: '1968-03-11T12:00:00.000Z',
-    sexo: 'FEMININO',
-    diagnostico: 'Diagnóstico sintético de demonstração',
-    convenio: null,
-    tipoSanguineo: 'O+',
-    habitoIntestinalBasal: 1,
-    protocolo: 'Protocolo de demonstração',
-    contatoDoPaciente: { id: 'ct-1', nome: 'Marta Ferreira (fictícia)', telefone: '11988887777', relacao: 'Própria' },
-    contatoDeEmergencia: { id: 'ct-2', nome: 'João Ferreira (fictício)', telefone: '11988886666', relacao: 'Filho' },
-  },
-  {
-    id: 'pac-seed-2',
-    nome: 'Antônio Reis (fictício)',
-    cpf: '98765432100',
-    dataNascimento: '1975-11-02T12:00:00.000Z',
-    sexo: 'MASCULINO',
-    diagnostico: 'Diagnóstico sintético de demonstração',
-    convenio: 'Convênio sintético',
-    tipoSanguineo: 'A+',
-    habitoIntestinalBasal: 2,
-    protocolo: 'AC-T (demonstração)',
-    contatoDoPaciente: { id: 'ct-3', nome: 'Antônio Reis (fictício)', telefone: '11977776666', relacao: 'Próprio' },
-    contatoDeEmergencia: { id: 'ct-4', nome: 'Cecília Reis (fictícia)', telefone: '11977775555', relacao: 'Esposa' },
-  },
-  {
-    id: 'pac-seed-3',
-    nome: 'Iris Costa (fictícia)',
-    cpf: '11144477735',
-    dataNascimento: '1990-06-20T12:00:00.000Z',
-    sexo: 'FEMININO',
-    diagnostico: 'Diagnóstico sintético de demonstração',
-    convenio: null,
-    tipoSanguineo: null,
-    habitoIntestinalBasal: null,
-    protocolo: null,
-    contatoDoPaciente: { id: 'ct-5', nome: 'Iris Costa (fictícia)', telefone: '11966665555', relacao: 'Própria' },
-    contatoDeEmergencia: { id: 'ct-6', nome: 'Beatriz Costa (fictícia)', telefone: '11966664444', relacao: 'Irmã' },
-  },
-];
-
-function comAtraso<T>(valor: T, ms = 220): Promise<T> {
-  return new Promise((resolve) => setTimeout(() => resolve(valor), ms));
-}
 
 /* ==========================================================================
    Formulário
@@ -128,9 +73,14 @@ interface FormularioDePaciente {
   contatoEmergenciaNome: string;
   contatoEmergenciaTelefone: string;
   contatoEmergenciaRelacao: string;
+  senhaProvisoria: string;
 }
 
+/** O mesmo piso que a API cobra — e o mesmo de toda troca de senha posterior. */
+const MINIMO_DA_SENHA_PROVISORIA = 10;
+
 const FORMULARIO_VAZIO: FormularioDePaciente = {
+  senhaProvisoria: '',
   nome: '',
   cpf: '',
   dataNascimento: '',
@@ -152,6 +102,9 @@ type ErrosDoFormulario = Partial<Record<keyof FormularioDePaciente, string>>;
 function validar(formulario: FormularioDePaciente): ErrosDoFormulario {
   const erros: ErrosDoFormulario = {};
 
+  if (formulario.senhaProvisoria.length < MINIMO_DA_SENHA_PROVISORIA) {
+    erros.senhaProvisoria = `A senha provisória precisa de pelo menos ${MINIMO_DA_SENHA_PROVISORIA} caracteres.`;
+  }
   if (!formulario.nome.trim()) erros.nome = 'Informe o nome completo.';
 
   if (!formulario.cpf.trim()) {
@@ -241,20 +194,25 @@ export default function PaginaDePacientes() {
   const [formulario, setFormulario] = useState<FormularioDePaciente>(FORMULARIO_VAZIO);
   const [erros, setErros] = useState<ErrosDoFormulario>({});
   const [enviando, setEnviando] = useState(false);
-  const [avisoDeGravacao, setAvisoDeGravacao] = useState(false);
+  const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
 
   useEffect(() => {
-    comAtraso(SEMENTE_DE_PACIENTES)
+    carregar();
+  }, []);
+
+  function carregar() {
+    return buscarPacientesCadastrados()
       .then((dados) => {
         setPacientes(dados);
         setEstado('pronto');
       })
       .catch(() => setEstado('erro'));
-  }, []);
+  }
 
   function abrirModal() {
     setFormulario(FORMULARIO_VAZIO);
     setErros({});
+    setErroDoEnvio(null);
     setModalAberto(true);
   }
 
@@ -273,40 +231,43 @@ export default function PaginaDePacientes() {
     if (Object.keys(errosEncontrados).length > 0) return;
 
     setEnviando(true);
-    const novoPaciente: PacienteCadastrado = await comAtraso(
-      {
-        id: crypto.randomUUID(),
+    setErroDoEnvio(null);
+
+    try {
+      await criarPaciente({
         nome: formulario.nome.trim(),
         cpf: formulario.cpf.replace(/\D/g, ''),
-        dataNascimento: `${formulario.dataNascimento}T12:00:00.000Z`,
+        dataNascimento: formulario.dataNascimento,
         sexo: formulario.sexo,
         diagnostico: formulario.diagnostico.trim(),
-        convenio: formulario.convenio.trim() || null,
-        tipoSanguineo: formulario.tipoSanguineo.trim() || null,
-        habitoIntestinalBasal: formulario.habitoIntestinalBasal.trim()
-          ? Number(formulario.habitoIntestinalBasal)
-          : null,
-        protocolo: null,
+        convenio: formulario.convenio,
+        tipoSanguineo: formulario.tipoSanguineo,
+        senhaProvisoria: formulario.senhaProvisoria,
         contatoDoPaciente: {
-          id: crypto.randomUUID(),
-          nome: formulario.contatoPacienteNome.trim(),
-          telefone: formulario.contatoPacienteTelefone.trim(),
-          relacao: formulario.contatoPacienteRelacao.trim() || null,
+          nome: formulario.contatoPacienteNome,
+          telefone: formulario.contatoPacienteTelefone,
+          relacao: formulario.contatoPacienteRelacao,
         },
         contatoDeEmergencia: {
-          id: crypto.randomUUID(),
-          nome: formulario.contatoEmergenciaNome.trim(),
-          telefone: formulario.contatoEmergenciaTelefone.trim(),
-          relacao: formulario.contatoEmergenciaRelacao.trim() || null,
+          nome: formulario.contatoEmergenciaNome,
+          telefone: formulario.contatoEmergenciaTelefone,
+          relacao: formulario.contatoEmergenciaRelacao,
         },
-      },
-      420,
-    );
+      });
 
-    setPacientes((atual) => [novoPaciente, ...atual]);
-    setEnviando(false);
-    setModalAberto(false);
-    setAvisoDeGravacao(true);
+      /* A lista volta do servidor. Se a ficha entrou e um contato não, `criarPaciente`
+         avisa exatamente isso — e o paciente já aparece aqui, o que impede a segunda
+         tentativa que tomaria 409 de CPF repetido. */
+      await carregar();
+      setModalAberto(false);
+    } catch (erro) {
+      setErroDoEnvio(
+        erro instanceof ErroDaFonte ? erro.message : 'Não foi possível cadastrar. Tente novamente.',
+      );
+      await carregar();
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -329,21 +290,6 @@ export default function PaginaDePacientes() {
           para apresentação.
         </Aviso>
       </div>
-
-      {avisoDeGravacao && (
-        <div className="mb-6">
-          <Aviso tom="informacao" titulo="Paciente adicionado apenas à lista local">
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                Nada foi gravado no servidor. A rota existe (`POST /admin/pacientes`), o que falta é a ligação desta tela — está no quadro.
-              </span>
-              <Botao variante="discreto" tamanho="compacto" onClick={() => setAvisoDeGravacao(false)}>
-                Entendi
-              </Botao>
-            </div>
-          </Aviso>
-        </div>
-      )}
 
       {estado === 'carregando' && <Carregando linhas={5} />}
 
@@ -389,7 +335,7 @@ export default function PaginaDePacientes() {
             />
             <CartaoDeIndicador
               rotulo="Sem contato de emergência"
-              valor={pacientes.filter((paciente) => paciente.contatoDeEmergencia === null).length}
+              valor={pacientes.filter((paciente) => !paciente.temContatoDeEmergencia).length}
               apoio="urgência sem para quem ligar"
               tom="neutro"
             />
@@ -421,7 +367,7 @@ export default function PaginaDePacientes() {
                     <Celula mono>{formatarCpf(paciente.cpf)}</Celula>
                     <Celula mono alinhamento="direita">{calcularIdade(paciente.dataNascimento)}</Celula>
                     <Celula>{paciente.diagnostico}</Celula>
-                    <Celula>{paciente.protocolo ?? 'não informado'}</Celula>
+                    <Celula>{paciente.protocolo?.nome ?? 'não informado'}</Celula>
                   </LinhaDaTabela>
                 ))}
               </tbody>
@@ -481,6 +427,17 @@ export default function PaginaDePacientes() {
             aoMudar={(valor) => definirCampo('sexo', valor as Sexo)}
             opcoes={Object.entries(ROTULO_DO_SEXO).map(([valor, rotulo]) => ({ valor, rotulo }))}
           />
+          <Campo
+            rotulo="Senha provisória *"
+            type="password"
+            autoComplete="new-password"
+            placeholder={`Pelo menos ${MINIMO_DA_SENHA_PROVISORIA} caracteres`}
+            value={formulario.senhaProvisoria}
+            onChange={(evento) => definirCampo('senhaProvisoria', evento.target.value)}
+            erro={erros.senhaProvisoria}
+            ajuda="Vale até o primeiro acesso, quando a pessoa é obrigada a trocar."
+          />
+
           <Campo
             rotulo="Diagnóstico *"
             value={formulario.diagnostico}
@@ -561,6 +518,15 @@ export default function PaginaDePacientes() {
               onChange={(evento) => definirCampo('contatoEmergenciaRelacao', evento.target.value)}
             />
           </fieldset>
+
+          {/* O erro do servidor aparece onde a pessoa está olhando, com o texto que o
+              servidor escreveu — CPF já cadastrado tem mensagem própria, e mandar
+              "tente novamente" por cima dela faria o operador repetir o que não vai dar. */}
+          {erroDoEnvio && (
+            <Aviso tom="grave" titulo="Não foi possível cadastrar">
+              {erroDoEnvio}
+            </Aviso>
+          )}
         </form>
       </Modal>
     </>
