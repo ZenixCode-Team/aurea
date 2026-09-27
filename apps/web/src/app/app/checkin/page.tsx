@@ -45,14 +45,17 @@ const CHAVE_CHECKIN_DE_HOJE = 'aurea.checkinDeHoje';
 interface Passo {
   readonly rotuloDoRamo: string;
   readonly campo: CampoDaTriagem;
+  /** Só a pergunta de PORTA carrega emoji. Pergunta de detalhe nunca mostra —
+   *  são o "e agora, me conte mais", e o emoji já apareceu lá atrás. */
+  readonly emoji: string | null;
 }
 
 function construirPassos(arvore: readonly RamoDaTriagem[]): readonly Passo[] {
   const todos: Passo[] = [];
   for (const ramo of arvore) {
-    todos.push({ rotuloDoRamo: ramo.rotulo, campo: ramo.porta });
+    todos.push({ rotuloDoRamo: ramo.rotulo, campo: ramo.porta, emoji: ramo.emoji });
     for (const detalhe of ramo.detalhes) {
-      todos.push({ rotuloDoRamo: ramo.rotulo, campo: detalhe });
+      todos.push({ rotuloDoRamo: ramo.rotulo, campo: detalhe, emoji: null });
     }
   }
   return todos;
@@ -196,6 +199,21 @@ export default function PaginaDeCheckin() {
       />
 
       <Rotulo>{passoAtual.rotuloDoRamo}</Rotulo>
+
+      {passoAtual.emoji && (
+        // `key` força o React a desmontar e remontar a cada novo sintoma, para a
+        // animação de entrada tocar de novo em vez de só trocar o caractere de um
+        // elemento que já está montado. `aria-hidden` porque o emoji é decoração da
+        // pergunta que a legenda/pergunta já diz em texto — leitor de tela não deve
+        // ler o glifo em voz alta.
+        <span
+          key={passoAtual.campo.campo}
+          aria-hidden="true"
+          className="emoji-do-sintoma block text-[3rem] leading-none"
+        >
+          {passoAtual.emoji}
+        </span>
+      )}
 
       <PassoDoQuestionario
         key={passoAtual.campo.campo}

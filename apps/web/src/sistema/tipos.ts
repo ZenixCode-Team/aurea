@@ -232,6 +232,8 @@ export interface RamoDaTriagem {
   readonly rotulo: string;
   readonly porta: CampoDaTriagem;
   readonly detalhes: readonly CampoDaTriagem[];
+  /** Emoji configurado pelo admin para a pergunta de porta. `null` = sem emoji ainda. */
+  readonly emoji: string | null;
 }
 
 export type ValorDeResposta = boolean | number | string | null;

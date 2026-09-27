@@ -607,6 +607,16 @@ enum Sintoma {
   FALTA_DE_AR
 }
 
+/// Como o sintoma aparece para o paciente. Apresentação apenas — nunca entra na classificação.
+model ApresentacaoDoSintoma {
+  sintoma         Sintoma  @id
+  emoji           String?  @db.VarChar(32)
+  atualizadoEm    DateTime @updatedAt
+  atualizadoPorId String?
+
+  @@map("apresentacao_dos_sintomas")
+}
+
 enum Classificacao {
   VERDE
   AMARELO

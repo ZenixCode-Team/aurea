@@ -6,6 +6,7 @@ import {
   iniciarTriagemSchema,
   validarContraArvore,
   type Classificacao,
+  type RamoComApresentacao,
   type Sintoma,
 } from '@aurea/contratos';
 import type { Prisma } from '@prisma/client';
@@ -29,8 +30,23 @@ export async function rotasDeTriagem(app: FastifyInstance) {
    * A árvore vem do servidor para que o aplicativo não tenha uma cópia própria das
    * perguntas. Duas listas de perguntas divergem sozinhas, e divergir aqui significa
    * gravar resposta em campo que o motor não lê.
+   *
+   * O emoji de cada ramo vem de `ApresentacaoDoSintoma`, uma tabela à parte da árvore.
+   * É apresentação, não pergunta: sintoma sem linha na tabela (ainda não configurado
+   * pelo admin) devolve `emoji: null`, nunca quebra a resposta nem inventa um emoji
+   * que ninguém escolheu.
    */
-  app.get('/triagem/arvore', async () => ({ sintomas: ARVORE_DE_TRIAGEM }));
+  app.get('/triagem/arvore', async () => {
+    const apresentacoes = await prisma.apresentacaoDoSintoma.findMany();
+    const emojiPorSintoma = new Map(apresentacoes.map((linha) => [linha.sintoma, linha.emoji]));
+
+    const sintomas: RamoComApresentacao[] = ARVORE_DE_TRIAGEM.map((ramo) => ({
+      ...ramo,
+      emoji: emojiPorSintoma.get(ramo.sintoma) ?? null,
+    }));
+
+    return { sintomas };
+  });
 
   app.post('/triagem/sessoes', autenticado, async (requisicao, resposta) => {
     const pacienteId = exigirPaciente(requisicao);

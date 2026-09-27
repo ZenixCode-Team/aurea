@@ -1,12 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  ARVORE_DE_TRIAGEM,
   CLASSIFICACOES,
   EFEITOS_DO_ANTITERMICO,
+  EMOJI_PADRAO_DO_SINTOMA,
   OPERADORES,
   POLITICAS_DE_COMBINACAO,
   SINTOMAS,
   TRATAMENTOS_DE_ABANDONO,
+  validarEmojiDoSintoma,
+  type Sintoma,
 } from '@aurea/contratos';
 import { conferirIntegridadeDoConjunto } from '@aurea/triagem';
 import { prisma } from '../prisma.js';
@@ -28,6 +32,15 @@ const regraSchema = z.object({
   diaDoCicloMinimo: z.number().int().min(0).max(400).nullable().optional(),
   diaDoCicloMaximo: z.number().int().min(0).max(400).nullable().optional(),
   protocoloId: z.string().uuid().nullable().optional(),
+});
+
+/**
+ * `null` apaga o emoji configurado (o sintoma volta a não ter apresentação própria).
+ * A validação de conteúdo — um emoji só, não proibido — é `validarEmojiDoSintoma`, não
+ * o schema: o schema só garante a forma, a regra de negócio mora em `@aurea/contratos`.
+ */
+const emojiDoSintomaSchema = z.object({
+  emoji: z.string().nullable(),
 });
 
 const importarConjuntoSchema = z.object({
@@ -326,6 +339,77 @@ export async function rotasDeAdmin(app: FastifyInstance) {
           : null,
       })),
     };
+  });
+
+  // ---------------------------------------------------------------------------
+  // Apresentação dos sintomas — emoji da pergunta de porta
+  //
+  // Emoji é desenho, não algoritmo: não passa pela conferência de integridade nem
+  // pela versão do conjunto de limiares. Ainda assim mora atrás de EDITAR_ALGORITMO
+  // porque é a mesma pessoa que edita a árvore de triagem que cuida de como ela
+  // aparece, e criar uma permissão nova para um campo só seria mais burocracia do
+  // que proteção.
+  // ---------------------------------------------------------------------------
+
+  function comoItemDeSintoma(
+    sintoma: Sintoma,
+    apresentacao: { emoji: string | null; atualizadoEm: Date } | undefined,
+  ) {
+    const ramo = ARVORE_DE_TRIAGEM.find((candidato) => candidato.sintoma === sintoma);
+    if (!ramo) {
+      throw new Error(`Sintoma sem ramo na árvore de triagem: ${sintoma}`);
+    }
+
+    return {
+      sintoma: ramo.sintoma,
+      rotulo: ramo.rotulo,
+      pergunta: ramo.porta.pergunta,
+      emoji: apresentacao?.emoji ?? null,
+      emojiSugerido: EMOJI_PADRAO_DO_SINTOMA[ramo.sintoma],
+      atualizadoEm: apresentacao?.atualizadoEm.toISOString() ?? null,
+    };
+  }
+
+  app.get('/admin/sintomas', comLeitura, async () => {
+    const apresentacoes = await prisma.apresentacaoDoSintoma.findMany();
+    const porSintoma = new Map(apresentacoes.map((linha) => [linha.sintoma, linha]));
+
+    return {
+      sintomas: ARVORE_DE_TRIAGEM.map((ramo) =>
+        comoItemDeSintoma(ramo.sintoma, porSintoma.get(ramo.sintoma)),
+      ),
+    };
+  });
+
+  app.put('/admin/sintomas/:sintoma/emoji', comEdicao, async (requisicao) => {
+    const usuario = usuarioDa(requisicao);
+    const { sintoma } = requisicao.params as { sintoma: string };
+
+    if (!(SINTOMAS as readonly string[]).includes(sintoma)) {
+      throw naoEncontrado(`O sintoma "${sintoma}" não existe na árvore de triagem.`);
+    }
+
+    const analise = emojiDoSintomaSchema.safeParse(requisicao.body);
+    if (!analise.success) {
+      throw requisicaoInvalida('Corpo inválido.', analise.error.issues);
+    }
+
+    const validacao = validarEmojiDoSintoma(analise.data.emoji);
+    if (!validacao.ok) {
+      throw requisicaoInvalida(validacao.motivo);
+    }
+
+    const sintomaValido = sintoma as Sintoma;
+
+    const salva = await prisma.apresentacaoDoSintoma.upsert({
+      where: { sintoma: sintomaValido },
+      update: { emoji: validacao.emoji, atualizadoPorId: usuario.id },
+      create: { sintoma: sintomaValido, emoji: validacao.emoji, atualizadoPorId: usuario.id },
+    });
+
+    await registrarAcesso(requisicao, { acao: 'EDICAO_DE_ALGORITMO', usuarioId: usuario.id });
+
+    return comoItemDeSintoma(sintomaValido, salva);
   });
 
   app.get('/admin/registro-de-acessos', comPublicacao, async (requisicao) => {

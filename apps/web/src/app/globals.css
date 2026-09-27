@@ -283,6 +283,25 @@ body {
   animation: hero-linha-entrada 1.25s var(--ease-saida) both;
 }
 
+/* Emoji da pergunta de porta do check-in (ver `checkin/page.tsx`). Entrada discreta —
+   é decoração de uma pergunta clínica, não um momento de celebração — e o bloco de
+   `prefers-reduced-motion` logo abaixo já zera a duração para quem tem sensibilidade
+   vestibular, sem precisar de lógica JS separada para isso. */
+@keyframes emoji-do-sintoma-entrada {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.emoji-do-sintoma {
+  animation: emoji-do-sintoma-entrada 0.25s var(--ease-saida) both;
+}
+
 /* Grain: textura fina por cima do WebGL e das fotos, para craft.
    Gerado por SVG inline — zero request de rede. */
 .grain::after {

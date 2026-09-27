@@ -13,7 +13,7 @@
  * aqui, não espalhada em trinta arquivos.
  */
 
-import { ARVORE_DE_TRIAGEM } from '@aurea/contratos';
+import { ARVORE_DE_TRIAGEM, EMOJI_PADRAO_DO_SINTOMA } from '@aurea/contratos';
 import { chamar } from './api';
 import { ErroDaFonte } from './erros';
 import {
@@ -196,15 +196,27 @@ export async function marcarNotificacaoComoLida(id: string): Promise<void> {
    ========================================================================== */
 
 /**
- * A árvore vem do pacote de contratos, não da rede.
+ * As perguntas vêm do pacote de contratos — código versionado, a mesma árvore que a
+ * API monta em `/triagem/arvore`. Isso elimina a chance de duas listas de perguntas
+ * divergirem, que é a fronteira que `sintomas.ts` declara.
  *
- * Ela é a única coisa aqui que não é dado de paciente: é código versionado, a mesma
- * constante que a API serve em `/triagem/arvore`. Importar direto elimina a chamada
- * e, principalmente, impede que existam duas verdades sobre quais perguntas o
- * check-in faz — o que a fronteira declarada em `sintomas.ts` existe para evitar.
+ * O que NÃO vem do pacote é o emoji: ele é apresentação configurável pelo admin,
+ * mora na tabela `ApresentacaoDoSintoma` e só a API sabe o valor atual. Por isso, em
+ * modo API, esta função ainda chama a rede — só que para buscar apresentação, não
+ * pergunta. Em modo sintético (sem servidor), usamos o emoji padrão de cada sintoma
+ * para a tela não nascer sem emoji nenhum.
  */
 export async function buscarArvoreDeTriagem(): Promise<readonly RamoDaTriagem[]> {
-  return comAtraso(ARVORE_DE_TRIAGEM as readonly RamoDaTriagem[], usandoApi ? 0 : 220);
+  if (!usandoApi) {
+    const comEmojiPadrao = ARVORE_DE_TRIAGEM.map((ramo) => ({
+      ...ramo,
+      emoji: EMOJI_PADRAO_DO_SINTOMA[ramo.sintoma],
+    })) as readonly RamoDaTriagem[];
+    return comAtraso(comEmojiPadrao, 220);
+  }
+
+  const { sintomas } = await chamar<{ sintomas: readonly RamoDaTriagem[] }>('/triagem/arvore');
+  return sintomas;
 }
 
 interface SessaoAbertaDaApi {
