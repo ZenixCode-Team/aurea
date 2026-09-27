@@ -473,6 +473,15 @@ function ResultadoDoCheckin({ resultado }: { resultado: RetornoDoCheckin }) {
           </Aviso>
         )}
 
+        {/* A divisória só existe se houver o que separar. Sem orientação cadastrada
+            para o caso, o bloco inteiro some em vez de deixar um filete seguido de
+            nada — que num produto clínico lê como tela quebrada, logo depois de um
+            aviso para procurar o serviço.
+
+            O paciente não fica sem instrução: quando `pedeContatoComServico`, o
+            aviso grave acima e o botão abaixo dizem o que fazer. O que falta aqui
+            é o texto da equipe, e a tela não tem como inventá-lo. */}
+        {resultado.orientacoes.length > 0 && (
         <div className="flex flex-col gap-4 border-t border-[var(--color-borda)] pt-4">
           {resultado.orientacoes.map((orientacao) => (
             <div key={orientacao.id} className="flex flex-col gap-1.5">
@@ -485,6 +494,7 @@ function ResultadoDoCheckin({ resultado }: { resultado: RetornoDoCheckin }) {
             </div>
           ))}
         </div>
+        )}
       </Cartao>
 
       {resultado.pedeContatoComServico && (
