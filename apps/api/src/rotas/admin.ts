@@ -16,6 +16,7 @@ import { conferirIntegridadeDoConjunto } from '@aurea/triagem';
 import { prisma } from '../prisma.js';
 import { ErroDaApi, conflito, naoEncontrado, requisicaoInvalida, semPermissao } from '../erros.js';
 import { exigirPermissao, registrarAcesso, usuarioDa } from '../autenticacao/plugin.js';
+import { carregarArvore } from '../servicos/arvore.js';
 import { ativarConjunto, carregarConjuntoPorId } from '../servicos/conjunto-de-limiares.js';
 import { compararConjuntos, descreverRegra } from '../servicos/comparacao-de-conjuntos.js';
 
@@ -102,8 +103,8 @@ export async function rotasDeAdmin(app: FastifyInstance) {
       // A frase em português é o que o orientador confere. Ninguém revisa corte
       // clínico lendo operador e valor soltos.
       regras: conjunto.regras.map((regra) => ({ ...regra, descricao: descreverRegra(regra) })),
-      // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
-      problemasDeIntegridade: conferirIntegridadeDoConjunto(conjunto, ARVORE_DE_TRIAGEM),
+      // Só ativas: pergunta desativada some do que sustenta uma regra publicada.
+      problemasDeIntegridade: conferirIntegridadeDoConjunto(conjunto, await carregarArvore()),
     };
   });
 
@@ -151,8 +152,8 @@ export async function rotasDeAdmin(app: FastifyInstance) {
       })),
     };
 
-    // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
-    const problemas = conferirIntegridadeDoConjunto(paraConferir, ARVORE_DE_TRIAGEM);
+    // Só ativas: mesma régua da conferência ao ler um conjunto já gravado.
+    const problemas = conferirIntegridadeDoConjunto(paraConferir, await carregarArvore());
     if (problemas.length > 0) {
       throw new ErroDaApi(422, 'Conjunto incoerente com a árvore de triagem.', problemas);
     }

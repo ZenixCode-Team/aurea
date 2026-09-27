@@ -1,7 +1,8 @@
-import { ARVORE_DE_TRIAGEM, type ConjuntoDeLimiares, type Operador, type Sintoma } from '@aurea/contratos';
+import { type ConjuntoDeLimiares, type Operador, type Sintoma } from '@aurea/contratos';
 import { conferirIntegridadeDoConjunto } from '@aurea/triagem';
 import { prisma } from '../prisma.js';
 import { ErroDaApi, naoEncontrado } from '../erros.js';
+import { carregarArvore } from './arvore.js';
 
 /**
  * Carrega o conjunto de limiares do banco e o entrega ao motor no formato dele.
@@ -109,8 +110,9 @@ function montar(registro: RegistroComRegras): ConjuntoDeLimiares {
  */
 export async function ativarConjunto(id: string): Promise<void> {
   const conjunto = await carregarConjuntoPorId(id);
-  // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
-  const problemas = conferirIntegridadeDoConjunto(conjunto, ARVORE_DE_TRIAGEM);
+  // Só ativas: regra sobre pergunta desativada precisa aparecer como problema antes
+  // de publicar, não passar em silêncio porque a pergunta ainda existe (inativa) no banco.
+  const problemas = conferirIntegridadeDoConjunto(conjunto, await carregarArvore());
 
   if (problemas.length > 0) {
     throw new ErroDaApi(422, 'Conjunto incoerente com a árvore de triagem.', problemas);

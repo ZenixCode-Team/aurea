@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
-  ARVORE_DE_TRIAGEM,
   enviarTriagemSchema,
   iniciarTriagemSchema,
   validarContraArvore,
@@ -20,6 +19,7 @@ import {
   montarPagina,
   type ChaveDeOrdenacao,
 } from '../servicos/paginacao.js';
+import { carregarArvore } from '../servicos/arvore.js';
 import { classificarSessao, cicloAtualDoPaciente } from '../servicos/triagem.js';
 import { avisarEnfermagem, entregarOrientacoes } from '../servicos/orientacao.js';
 
@@ -37,10 +37,13 @@ export async function rotasDeTriagem(app: FastifyInstance) {
    * que ninguém escolheu.
    */
   app.get('/triagem/arvore', async () => {
-    const apresentacoes = await prisma.apresentacaoDoSintoma.findMany();
+    const [arvore, apresentacoes] = await Promise.all([
+      carregarArvore(),
+      prisma.apresentacaoDoSintoma.findMany(),
+    ]);
     const emojiPorSintoma = new Map(apresentacoes.map((linha) => [linha.sintoma, linha.emoji]));
 
-    const sintomas: RamoComApresentacao[] = ARVORE_DE_TRIAGEM.map((ramo) => ({
+    const sintomas: RamoComApresentacao[] = arvore.map((ramo) => ({
       ...ramo,
       emoji: emojiPorSintoma.get(ramo.sintoma) ?? null,
     }));
@@ -89,8 +92,9 @@ export async function rotasDeTriagem(app: FastifyInstance) {
       throw requisicaoInvalida('Respostas inválidas.', analise.error.issues);
     }
 
-    // TODO(Task 6): trocar ARVORE_DE_TRIAGEM pela árvore carregada do banco (base + cadastradas).
-    const problemas = validarContraArvore(analise.data, ARVORE_DE_TRIAGEM);
+    // Com inativas: um app aberto antes da desativação ainda pode mandar a resposta,
+    // e ela continua válida.
+    const problemas = validarContraArvore(analise.data, await carregarArvore({ incluirInativas: true }));
     if (problemas.length > 0) {
       throw requisicaoInvalida('Respostas incoerentes com o questionário.', problemas);
     }

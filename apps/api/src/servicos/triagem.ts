@@ -1,7 +1,8 @@
-import { ARVORE_DE_TRIAGEM, type Classificacao, type Sintoma } from '@aurea/contratos';
+import { type Classificacao, type Sintoma } from '@aurea/contratos';
 import { classificar, type RespostaCrua } from '@aurea/triagem';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../prisma.js';
+import { carregarArvore } from './arvore.js';
 import { carregarConjuntoAtivo } from './conjunto-de-limiares.js';
 import { calcularDiaDoCiclo as calcularDia } from '../tempo.js';
 
@@ -65,7 +66,12 @@ export async function classificarSessao(
     },
   });
 
-  const conjunto = await carregarConjuntoAtivo();
+  const [conjunto, arvore] = await Promise.all([
+    carregarConjuntoAtivo(),
+    // Com inativas: histórico e sessões em andamento continuam classificáveis mesmo
+    // depois de o admin desativar uma pergunta.
+    carregarArvore({ incluirInativas: true }),
+  ]);
 
   const respostas: RespostaCrua[] = sessao.respostas.map((resposta) => ({
     sintoma: resposta.sintoma as Sintoma,
@@ -85,8 +91,7 @@ export async function classificarSessao(
       protocoloId: sessao.ciclo?.tratamento.protocoloId ?? null,
       sessaoAbandonada: sessao.estado !== 'CONCLUIDA',
     },
-    // TODO(Task 6): árvore carregada do banco, com as perguntas cadastradas do admin.
-    ARVORE_DE_TRIAGEM,
+    arvore,
   );
 
   const comum = {
