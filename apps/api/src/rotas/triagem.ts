@@ -21,6 +21,11 @@ import {
 } from '../servicos/paginacao.js';
 import { classificarSessao, cicloAtualDoPaciente } from '../servicos/triagem.js';
 import { avisarEnfermagem, entregarOrientacoes } from '../servicos/orientacao.js';
+import {
+  orientacaoParaOPaciente,
+  pedeContatoComServico,
+  pedeContatoComServicoArquivado,
+} from '../servicos/resposta-ao-paciente.js';
 
 export async function rotasDeTriagem(app: FastifyInstance) {
   const autenticado = { preHandler: (requisicao: Parameters<typeof app.autenticar>[0]) => app.autenticar(requisicao) };
@@ -165,43 +170,126 @@ export async function rotasDeTriagem(app: FastifyInstance) {
         ? await avisarEnfermagem(sessao.paciente.nome, id, classificacao.resultado)
         : 0;
 
+    /**
+     * Lei 1. Esta resposta vai para o dispositivo do PACIENTE e por isso NÃO carrega
+     * `resultado`, `explicacao`, `situacao` da classificação, `versaoDoConjunto` nem
+     * `validadoClinicamente`. Todos os cinco trafegavam até aqui, com as regras
+     * disparadas por extenso — nome de campo, valor medido e justificativa clínica.
+     *
+     * `validadoClinicamente` saiu com o resto porque a obrigação que ele carrega é de
+     * quem apresenta A COR: sem cor na tela, a marca não tem o que ressalvar, e "sua
+     * avaliação não é clinicamente validada" dita a alguém em quimioterapia é alarme sem
+     * conteúdo. A equipe continua recebendo a marca em `/painel/*`, que é onde a cor é
+     * mostrada. Se o app do paciente precisar avisar que as orientações são provisórias,
+     * isso é campo próprio com texto escrito pela equipe, não metadado de algoritmo.
+     *
+     * `pedeContatoComServico` é a gravidade virada em instrução, calculada no servidor.
+     * `enfermagemAvisada` fica por compatibilidade com o cliente web, que ainda deriva a
+     * instrução por conta própria — some quando o front passar a ler o campo derivado.
+     */
     return resposta.send({
       sessaoId: id,
-      situacao: classificacao.situacao,
-      resultado: classificacao.resultado,
-      /**
-       * O cliente é obrigado a mostrar esta marca quando for falsa. Enquanto o conjunto
-       * de limiares não for assinado por alguém com responsabilidade clínica, apresentar
-       * a cor como se fosse conduta validada é o pior erro possível deste produto.
-       */
-      validadoClinicamente: classificacao.validadoClinicamente,
-      versaoDoConjunto: classificacao.versaoDoConjunto,
-      explicacao: classificacao.explicacao,
+      estado: 'CONCLUIDA' as const,
+      concluidaEm: agora,
       orientacoes,
+      pedeContatoComServico: pedeContatoComServico(classificacao.resultado, avisados),
       enfermagemAvisada: avisados > 0,
     });
   });
 
+  /**
+   * Um check-in do próprio paciente, reaberto.
+   *
+   * Esta rota devolvia `return sessao` — a entidade crua do Prisma, com
+   * `classificacoes` inteiras: `resultado`, `situacao`, `explicacao` com as regras
+   * disparadas (nome de campo, valor medido, justificativa clínica),
+   * `conjuntoDeLimiaresId` e a versão do conjunto. Tudo isso saía do servidor para o
+   * dispositivo do paciente a cada abertura. A tela do web nunca desenhou porque o tipo
+   * dela não tem os campos, e `conformidade.mjs` varre o front — então o vazamento
+   * atravessou meses sem aparecer em lugar nenhum.
+   *
+   * `exigirPaciente` já garante que NENHUM profissional chega aqui (perfil diferente de
+   * PACIENTE toma 403), então não há dois públicos a servir: a rota é do paciente e a
+   * projeção é a dele. A equipe lê sessão de triagem por `/painel/pacientes/:id/historico`,
+   * com a classificação e a explicação completas.
+   *
+   * Projeção explícita e não `omit`/`exclude`: campo novo no schema precisa ser incluído
+   * à mão para aparecer, em vez de vazar por padrão no dia em que alguém acrescentar uma
+   * coluna. É a diferença entre errar por esquecer de esconder e errar por esquecer de
+   * mostrar — só a segunda é segura.
+   */
   app.get('/triagem/sessoes/:id', autenticado, async (requisicao) => {
     const pacienteId = exigirPaciente(requisicao);
     const { id } = z.object({ id: z.string().uuid() }).parse(requisicao.params);
 
     const sessao = await prisma.sessaoDeTriagem.findUnique({
       where: { id },
-      include: {
-        respostas: true,
-        classificacoes: {
-          orderBy: { calculadaEm: 'desc' },
-          include: { conjunto: { select: { versao: true, validadoClinicamente: true } } },
+      select: {
+        id: true,
+        pacienteId: true,
+        estado: true,
+        iniciadaEm: true,
+        concluidaEm: true,
+        ciclo: { select: { sessaoRealizadaEm: true } },
+        /* As respostas que a própria pessoa deu. `campo` é a chave da pergunta do
+           questionário, a mesma que o cliente usou para enviar — é o que ela respondeu,
+           não nome de campo de regra de risco. `/triagem/historico` segue o mesmo
+           critério. */
+        respostas: {
+          select: {
+            sintoma: true,
+            campo: true,
+            valorNumerico: true,
+            valorBooleano: true,
+            valorTexto: true,
+            respondidaEm: true,
+          },
         },
-        orientacoesEntregues: { include: { orientacao: true } },
+        orientacoesEntregues: {
+          select: {
+            entregueEm: true,
+            orientacao: {
+              select: {
+                id: true,
+                sintoma: true,
+                titulo: true,
+                corpo: true,
+                verbeteId: true,
+              },
+            },
+          },
+        },
+        /* A classificação é lida para DERIVAR a instrução, e só o booleano sai daqui.
+           `origem: ORIGINAL` porque reprocessamento existe para a pesquisa medir o efeito
+           de mudar o corte — o que valeu para a pessoa naquele dia é o original. */
+        classificacoes: {
+          where: { origem: 'ORIGINAL' },
+          orderBy: { calculadaEm: 'desc' },
+          take: 1,
+          select: { resultado: true },
+        },
       },
     });
 
     if (!sessao) throw naoEncontrado('Sessão de triagem não encontrada.');
     if (sessao.pacienteId !== pacienteId) throw semPermissao('Esta sessão é de outra pessoa.');
 
-    return sessao;
+    return {
+      id: sessao.id,
+      estado: sessao.estado,
+      iniciadaEm: sessao.iniciadaEm,
+      concluidaEm: sessao.concluidaEm,
+      diaDoCiclo: sessao.ciclo
+        ? calcularDiaDoCiclo(sessao.ciclo.sessaoRealizadaEm, sessao.iniciadaEm)
+        : null,
+      respostas: sessao.respostas,
+      orientacoes: sessao.orientacoesEntregues.map((entrega) =>
+        orientacaoParaOPaciente(entrega.orientacao),
+      ),
+      pedeContatoComServico: pedeContatoComServicoArquivado(
+        sessao.classificacoes[0]?.resultado ?? null,
+      ),
+    };
   });
 
   /** Últimos check-ins do próprio paciente. */

@@ -1,14 +1,11 @@
 import type { Classificacao, Sintoma } from '@aurea/contratos';
 import { prisma } from '../prisma.js';
+import {
+  orientacaoParaOPaciente,
+  type OrientacaoParaOPaciente,
+} from './resposta-ao-paciente.js';
 
-export interface OrientacaoParaOPaciente {
-  readonly id: string;
-  readonly sintoma: Sintoma;
-  readonly classificacao: Classificacao;
-  readonly titulo: string;
-  readonly corpo: string;
-  readonly verbeteId: string | null;
-}
+export type { OrientacaoParaOPaciente };
 
 /**
  * Monta a tela 7 e registra o que foi entregue.
@@ -67,14 +64,10 @@ export async function entregarOrientacoes(
     }
 
     jaEscolhido.add(chave);
-    escolhidas.push({
-      id: candidata.id,
-      sintoma: candidata.sintoma as Sintoma,
-      classificacao: candidata.classificacao as Classificacao,
-      titulo: candidata.titulo,
-      corpo: candidata.corpo,
-      verbeteId: candidata.verbeteId,
-    });
+    /* A cor com que esta orientação foi escolhida NÃO entra no que volta ao paciente.
+       O par sintoma + cor é o critério de seleção da equipe; o que a pessoa recebe é o
+       texto escolhido. `orientacaoParaOPaciente` é o único caminho de saída. */
+    escolhidas.push(orientacaoParaOPaciente(candidata));
   }
 
   if (escolhidas.length > 0) {
