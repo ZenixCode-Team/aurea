@@ -824,6 +824,41 @@ model RespostaDeSintoma {
   @@map("respostas_de_sintoma")
 }
 
+enum TipoDeCampo {
+  BOOLEANO
+  NUMERICO
+  INTEIRO
+  OPCAO
+}
+
+/// Pergunta que o admin acrescentou a um sintoma (ADR-006). Só acrescenta: nunca
+/// substitui pergunta base e nunca muda o sentido de resposta já dada.
+model PerguntaCadastrada {
+  id             String      @id @default(uuid())
+  /// Chave gravada em RespostaDeSintoma.campo. Gerada pela API (`cad_…`), imutável.
+  campo          String      @unique @db.VarChar(64)
+  sintoma        Sintoma
+  pergunta       String      @db.VarChar(200)
+  tipo           TipoDeCampo
+  ajuda          String?     @db.VarChar(240)
+  unidade        String?     @db.VarChar(16)
+  minimo         Decimal?    @db.Decimal(8, 2)
+  maximo         Decimal?    @db.Decimal(8, 2)
+  casasDecimais  Int?
+  /// [{ valor: "op_…", rotulo: "Muito" }] — o valor é o que se grava; o rótulo, o que se lê.
+  opcoes         Json?
+  dependeDeCampo String?     @db.VarChar(64)
+  dependeDeValor Boolean?
+  ordem          Int
+  ativa          Boolean     @default(true)
+  criadaEm       DateTime    @default(now())
+  criadaPorId    String
+  atualizadaEm   DateTime    @updatedAt
+
+  @@index([sintoma, ativa, ordem])
+  @@map("perguntas_cadastradas")
+}
+
 enum SituacaoDaClassificacao {
   CLASSIFICADA
   NAO_CLASSIFICADA
