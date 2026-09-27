@@ -1,9 +1,9 @@
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { ambiente, origensPermitidas } from './ambiente.js';
-import { ErroDaApi } from './erros.js';
+import { tratarErro } from './tratador-de-erros.js';
 import { autenticacao } from './autenticacao/plugin.js';
 import { rotasDeAutenticacao } from './rotas/autenticacao.js';
 import { rotasDeTriagem } from './rotas/triagem.js';
@@ -56,27 +56,7 @@ export async function montarServidor() {
 
   await app.register(autenticacao);
 
-  app.setErrorHandler((erro: FastifyError, requisicao, resposta) => {
-    if (erro instanceof ErroDaApi) {
-      return resposta.status(erro.status).send({
-        erro: erro.message,
-        detalhes: erro.detalhes ?? undefined,
-      });
-    }
-
-    // Erros que o próprio Fastify classifica como culpa do cliente (corpo malformado,
-    // limite de requisições) já trazem status e mensagem seguros de repassar.
-    const status = erro.statusCode;
-    if (typeof status === 'number' && status >= 400 && status < 500) {
-      return resposta.status(status).send({ erro: erro.message });
-    }
-
-    // Erro não previsto: o detalhe fica no log do servidor, nunca na resposta. Mensagem
-    // de erro de banco vazando para o cliente é vazamento de informação, e este banco
-    // carrega diagnóstico oncológico.
-    requisicao.log.error({ erro }, 'Erro não tratado');
-    return resposta.status(500).send({ erro: 'Erro interno.' });
-  });
+  app.setErrorHandler(tratarErro);
 
   app.get('/saude', async () => {
     await prisma.$queryRaw`SELECT 1`;
