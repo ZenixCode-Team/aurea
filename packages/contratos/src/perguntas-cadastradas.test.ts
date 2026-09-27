@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ARVORE_DE_TRIAGEM, buscarCampo, buscarRamo } from './sintomas.js';
+import {
+  ARVORE_DE_TRIAGEM,
+  buscarCampo,
+  buscarRamo,
+  ROTULO_DO_ESFORCO,
+  ROTULO_DO_LOCAL_DE_DOR,
+} from './sintomas.js';
 import { gerarCampoCadastrado, montarArvore, type PerguntaCadastrada } from './perguntas-cadastradas.js';
 
 const inchaco: PerguntaCadastrada = {
@@ -49,6 +55,14 @@ describe('montarArvore', () => {
     const local = buscarCampo('DOR', 'localizacao');
     expect(local?.rotulosDasOpcoes?.ABDOMINAL).toBe('Barriga');
     for (const opcao of local?.opcoes ?? []) expect(local?.rotulosDasOpcoes?.[opcao]).toBeTruthy();
+  });
+
+  it('escreve pro paciente, nunca em termo de prontuário ou identificador cru (ADR-002, lei 1)', () => {
+    expect(ROTULO_DO_ESFORCO.EM_REPOUSO).toBe('Mesmo parado, sem fazer esforço');
+    for (const rotulo of [...Object.values(ROTULO_DO_LOCAL_DE_DOR), ...Object.values(ROTULO_DO_ESFORCO)]) {
+      expect(rotulo.toLowerCase()).not.toContain('repouso');
+      expect(rotulo).not.toContain('_');
+    }
   });
 });
 

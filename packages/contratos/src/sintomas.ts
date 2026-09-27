@@ -100,22 +100,50 @@ export interface RamoDeSintoma {
 /** A árvore de triagem completa: a base (abaixo) mais o que o admin acrescentou. */
 export type ArvoreDeTriagem = readonly RamoDeSintoma[];
 
-/** Rótulo de tela de cada `LocalDeDor`. Fica acima da árvore porque `localizacao` a referencia. */
-export const ROTULO_DO_LOCAL_DE_DOR: Readonly<Record<LocalDeDor, string>> = {
+/**
+ * Como cada local é ESCRITO para o paciente.
+ *
+ * 🔴 Existe porque a tela do check-in mostrava o identificador cru. Quem
+ * respondia "sim" para dor via, como opções de toque: `ABDOMINAL`, `TORACICA`,
+ * `BOCA_OU_GARGANTA`, `OSSOS_OU_ARTICULACOES`, `LOCAL_DO_CATETER` — em caixa
+ * alta, com sublinhado no lugar do espaço e sem acento.
+ *
+ * Isso é a lei inviolável 1 quebrada ao pé da letra: "o paciente nunca vê cor
+ * de risco, nome de regra NEM NOME DE CAMPO". Um identificador de banco é a
+ * forma mais crua de nome de campo que existe.
+ *
+ * O mapa mora aqui, ao lado da lista, e não na tela: o identificador e o jeito
+ * de dizê-lo são a mesma decisão, e separá-los é como o próximo local entra na
+ * lista sem rótulo e volta a vazar cru.
+ *
+ * A escolha das palavras segue a lei de copy do projeto (ADR-002, revisão de
+ * 2026-07-30): escrito como enfermeiro falando com o paciente. Por isso
+ * "Barriga" e não "Abdômen", "Juntas" e não "Articulações" — a pessoa que
+ * responde está em casa, no pior dia do ciclo, e não deve precisar traduzir
+ * vocabulário clínico para dizer onde dói.
+ */
+export const ROTULO_DO_LOCAL_DE_DOR: Record<LocalDeDor, string> = {
   ABDOMINAL: 'Barriga',
   TORACICA: 'Peito',
   CABECA: 'Cabeça',
   BOCA_OU_GARGANTA: 'Boca ou garganta',
-  OSSOS_OU_ARTICULACOES: 'Ossos ou articulações',
-  LOCAL_DO_CATETER: 'No local do cateter',
+  OSSOS_OU_ARTICULACOES: 'Ossos ou juntas',
+  LOCAL_DO_CATETER: 'No lugar do cateter',
   OUTRO: 'Outro lugar',
 };
 
-/** Rótulo de tela de cada `EsforcoComFaltaDeAr`. Fica acima da árvore porque `esforco` a referencia. */
-export const ROTULO_DO_ESFORCO: Readonly<Record<EsforcoComFaltaDeAr, string>> = {
-  AO_CAMINHAR: 'Ao caminhar',
-  AO_FALAR: 'Ao falar',
-  EM_REPOUSO: 'Em repouso',
+/**
+ * Mesmo problema, mesma correção: a tela mostrava `AO_CAMINHAR`, `AO_FALAR` e
+ * `EM_REPOUSO` como opções de toque.
+ *
+ * "Mesmo parado" e não "Em repouso": repouso é palavra de prontuário. E a
+ * primeira pessoa ("Quando eu caminho") é deliberada — a pergunta é "em que
+ * momento VOCÊ sente", e a resposta completa a frase de quem responde.
+ */
+export const ROTULO_DO_ESFORCO: Record<EsforcoComFaltaDeAr, string> = {
+  AO_CAMINHAR: 'Quando eu caminho',
+  AO_FALAR: 'Quando eu falo',
+  EM_REPOUSO: 'Mesmo parado, sem fazer esforço',
 };
 
 /**
