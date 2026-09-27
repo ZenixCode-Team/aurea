@@ -44,6 +44,20 @@ export interface OcorrenciaDeSintoma {
   readonly quando: string;
 }
 
+/**
+ * Uma sessão concluída na janela, com o protocolo do paciente.
+ *
+ * Existe porque o denominador por protocolo NÃO pode sair das ocorrências. Sessão sem
+ * nenhum sintoma amarelo ou vermelho não produz ocorrência nenhuma — e era exatamente
+ * essa sessão que sumia da conta, produzindo "Diarreia 9× em 9 sessões" onde o certo era
+ * 9 em 40. O número que mentia era o que parecia mais alarmante.
+ */
+export interface SessaoNaJanela {
+  readonly sessaoId: string;
+  readonly protocolo: string | null;
+  readonly quando: string;
+}
+
 export interface TaxaDeSintoma {
   readonly sintoma: Sintoma;
   /** Em quantas sessões o sintoma apareceu com classificação amarela ou vermelha. */
@@ -185,6 +199,14 @@ export function montarIndicadoresDeToxicidade(
    * não mostra variação — que é melhor que mostrar uma variação inventada.
    */
   totalDeSessoesAnterior?: number,
+  /**
+   * TODAS as sessões concluídas na janela, com protocolo — inclusive as sem sintoma.
+   *
+   * Sem esta lista não há denominador honesto por protocolo, e `porProtocolo` volta
+   * VAZIO em vez de voltar errado. Quem não consegue contar o universo não publica
+   * percentual sobre ele.
+   */
+  sessoes: readonly SessaoNaJanela[] = [],
 ): IndicadoresDeToxicidade {
   const naJanela = ocorrencias.filter(
     (o) => contou(o) && dentroDaJanela(o.quando, hoje, diasConsiderados),
@@ -229,28 +251,46 @@ export function montarIndicadoresDeToxicidade(
 
   /* Sessões por protocolo, contadas pelo par sessão-protocolo e não por ocorrência:
      uma sessão com três sintomas é UMA sessão, e contá-la três vezes inflaria o
-     denominador de quem tem paciente mais sintomático. */
-  const sessoesPorProtocolo = new Map<string, Set<string>>();
-  const contagemPorProtocolo = new Map<string, Map<Sintoma, number>>();
+     denominador de quem tem paciente mais sintomático.
 
+     🔴 E o denominador vem de `sessoes`, não de `naJanela`. Enquanto saía das
+     ocorrências, ele contava só as sessões que TIVERAM sintoma: "Diarreia 9× em 9
+     sessões", 100%, quando o protocolo teve 40 sessões e a taxa real era 23%. O erro
+     apontava sempre para cima, e `amostraSuficiente` herdava a mesma base — um protocolo
+     com 9 sessões sintomáticas entre 40 parecia ter amostra abaixo do corte.
+
+     As taxas por sintoma sempre usaram `totalDeSessoes`, que é o universo certo. Eram os
+     dois números da mesma tela discordando sobre o que é uma sessão. */
+  const sessoesPorProtocolo = new Map<string, Set<string>>();
+  for (const sessao of sessoes) {
+    if (!sessao.protocolo) continue;
+    if (!dentroDaJanela(sessao.quando, hoje, diasConsiderados)) continue;
+
+    if (!sessoesPorProtocolo.has(sessao.protocolo)) {
+      sessoesPorProtocolo.set(sessao.protocolo, new Set());
+    }
+    sessoesPorProtocolo.get(sessao.protocolo)!.add(sessao.sessaoId);
+  }
+
+  const contagemPorProtocolo = new Map<string, Map<Sintoma, number>>();
   for (const ocorrencia of naJanela) {
     const protocolo = ocorrencia.protocolo;
     if (!protocolo) continue;
-
-    if (!sessoesPorProtocolo.has(protocolo)) sessoesPorProtocolo.set(protocolo, new Set());
-    sessoesPorProtocolo.get(protocolo)!.add(ocorrencia.sessaoId);
 
     if (!contagemPorProtocolo.has(protocolo)) contagemPorProtocolo.set(protocolo, new Map());
     const mapa = contagemPorProtocolo.get(protocolo)!;
     mapa.set(ocorrencia.sintoma, (mapa.get(ocorrencia.sintoma) ?? 0) + 1);
   }
 
-  const porProtocolo: ToxicidadePorProtocolo[] = [...contagemPorProtocolo.entries()]
-    .map(([protocolo, mapa]) => {
-      const ordenados = [...mapa.entries()].sort(
+  /* A lista é dos protocolos que tiveram SESSÃO, não dos que tiveram sintoma. Protocolo
+     com 40 sessões e nenhuma toxicidade é resposta à pergunta da tela, não ausência de
+     dado — e escondê-lo faria o painel parecer dizer que todo protocolo adoece. */
+  const porProtocolo: ToxicidadePorProtocolo[] = [...sessoesPorProtocolo.entries()]
+    .map(([protocolo, sessoesDoProtocolo]) => {
+      const ordenados = [...(contagemPorProtocolo.get(protocolo) ?? new Map()).entries()].sort(
         (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
       );
-      const total = sessoesPorProtocolo.get(protocolo)?.size ?? 0;
+      const total = sessoesDoProtocolo.size;
       const topo = ordenados[0];
 
       return {

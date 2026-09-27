@@ -309,9 +309,14 @@ export default function PaginaDeIndicadoresDeToxicidade() {
                                 linha.sintomaMaisFrequente)
                               : 'nenhum'}
                           </span>
-                          <span className="ml-1.5 text-xs text-[var(--color-texto-fraco)]">
-                            {linha.ocorrenciasDoMaisFrequente}x
-                          </span>
+                          {/* Protocolo sem nenhuma toxicidade na janela agora aparece na
+                              tabela — é a informação mais útil que este painel dá. O
+                              "0x" ao lado de "nenhum" seria contagem de nada. */}
+                          {linha.sintomaMaisFrequente && (
+                            <span className="ml-1.5 text-xs text-[var(--color-texto-fraco)]">
+                              {linha.ocorrenciasDoMaisFrequente}x
+                            </span>
+                          )}
                         </Celula>
                         <Celula>
                           {/* Marca, e não a frase repetida linha a linha.

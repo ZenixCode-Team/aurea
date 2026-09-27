@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
+import { booleanoDeConsulta } from '../parametros-de-consulta.js';
 import { naoEncontrado, requisicaoInvalida, semPermissao } from '../erros.js';
 import { exigirPermissao, registrarAcesso, usuarioDa } from '../autenticacao/plugin.js';
 
@@ -683,22 +684,49 @@ export async function rotasDoPainel(app: FastifyInstance) {
     const paciente = await prisma.paciente.findUnique({ where: { id }, select: { id: true } });
     if (!paciente) throw naoEncontrado('Paciente não encontrado.');
 
-    const internacao = await prisma.internacao.create({
-      data: {
-        pacienteId: id,
-        motivo: analise.data.motivo,
-        local: analise.data.local ?? null,
-        iniciadaEm: analise.data.iniciadaEm,
-        altaEm: analise.data.altaEm ?? null,
-      },
-    });
-
     /* `internadoAte` no paciente é o estado ATUAL e alimenta a fila de prioridades;
        a tabela é o histórico. Escrever nos dois é o que mantém a fila correta sem
-       obrigá-la a varrer internações a cada carregamento. */
-    await prisma.paciente.update({
-      where: { id },
-      data: { internadoAte: analise.data.altaEm ?? null },
+       obrigá-la a varrer internações a cada carregamento.
+
+       🔴 O QUE ESTAVA ERRADO. O resumo era escrito com a alta DESTA internação, sem
+       olhar as outras: registrar em setembro uma internação de março apagava a alta de
+       agosto, e o paciente saía da faixa de "internação no último mês" que lhe dava 3 ou
+       1 ponto na estratificação. Registro de episódio antigo é comum — chega por
+       contrarreferência, dias depois —, e quem registrava não tinha como suspeitar.
+
+       Agora o resumo é DERIVADO do histórico: vale a alta da internação mais recente por
+       `iniciadaEm`. Criar e derivar vão na mesma transação, porque um resumo que não
+       corresponde ao histórico é pior que resumo nenhum — ele é lido como verdade.
+
+       ⏳ LACUNA CONHECIDA, escalada e não inventada aqui: internação SEM alta significa
+       que a pessoa está internada agora, e `internadoAte` nulo é lido como "nunca
+       internou". Pontuar isso exige decidir o que a estratificação faz com quem está
+       internado neste momento — decisão clínica, não de código. */
+    const internacao = await prisma.$transaction(async (tx) => {
+      const criada = await tx.internacao.create({
+        data: {
+          pacienteId: id,
+          motivo: analise.data.motivo,
+          local: analise.data.local ?? null,
+          iniciadaEm: analise.data.iniciadaEm,
+          altaEm: analise.data.altaEm ?? null,
+        },
+      });
+
+      const maisRecente = await tx.internacao.findFirst({
+        where: { pacienteId: id },
+        /* `criadaEm` desempata duas internações começadas no mesmo dia civil: vale a
+           que foi registrada por último, que é a informação mais nova que o serviço tem. */
+        orderBy: [{ iniciadaEm: 'desc' }, { criadaEm: 'desc' }],
+        select: { altaEm: true },
+      });
+
+      await tx.paciente.update({
+        where: { id },
+        data: { internadoAte: maisRecente?.altaEm ?? null },
+      });
+
+      return criada;
     });
 
     await registrarAcesso(requisicao, {
@@ -978,12 +1006,23 @@ export async function rotasDoPainel(app: FastifyInstance) {
     const sessoesDaAtual = sessoes.filter((s) => (s.concluidaEm ?? agora) >= desde).length;
     const sessoesDaAnterior = sessoes.length - sessoesDaAtual;
 
+    /* O universo por protocolo: TODA sessão concluída, inclusive a que não teve
+       nenhum sintoma amarelo ou vermelho. É o que faltava — o denominador saía das
+       ocorrências, então só as sessões sintomáticas contavam e a taxa por protocolo
+       chegava perto de 100%. A função pura recorta a janela. */
+    const sessoesComProtocolo = sessoes.map((sessao) => ({
+      sessaoId: sessao.id,
+      protocolo: sessao.paciente.tratamentos[0]?.protocolo.nome ?? null,
+      quando: (sessao.concluidaEm ?? agora).toISOString(),
+    }));
+
     return montarIndicadoresDeToxicidade(
       ocorrencias,
       sessoesDaAtual,
       agora,
       dias,
       sessoesDaAnterior,
+      sessoesComProtocolo,
     );
   });
 
@@ -1000,7 +1039,7 @@ export async function rotasDoPainel(app: FastifyInstance) {
   app.get('/painel/intervencoes', comAcesso, async (requisicao) => {
     const usuario = usuarioDa(requisicao);
     const { incluirResolvidas } = z
-      .object({ incluirResolvidas: z.coerce.boolean().default(false) })
+      .object({ incluirResolvidas: booleanoDeConsulta(false) })
       .parse(requisicao.query);
 
     const intervencoes = await prisma.intervencao.findMany({

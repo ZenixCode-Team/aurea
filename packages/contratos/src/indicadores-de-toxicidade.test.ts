@@ -3,6 +3,7 @@ import {
   MINIMO_PARA_PERCENTUAL_CONFIAVEL,
   montarIndicadoresDeToxicidade,
   type OcorrenciaDeSintoma,
+  type SessaoNaJanela,
 } from './indicadores-de-toxicidade.js';
 
 const HOJE = new Date('2026-09-03T12:00:00.000Z');
@@ -17,6 +18,16 @@ function ocorrencia(
     quando: '2026-09-01T10:00:00.000Z',
     ...parcial,
   };
+}
+
+/**
+ * O universo de sessões, que é o denominador por protocolo.
+ *
+ * Existe como helper separado de `ocorrencia` porque a confusão entre os dois é o defeito
+ * que este arquivo passou a cobrir: sessão sem sintoma É uma sessão, e não é ocorrência.
+ */
+function sessao(sessaoId: string, protocolo: string | null = 'FOLFOX', quando = '2026-09-01T10:00:00.000Z'): SessaoNaJanela {
+  return { sessaoId, protocolo, quando };
 }
 
 describe('montarIndicadoresDeToxicidade', () => {
@@ -89,6 +100,14 @@ describe('montarIndicadoresDeToxicidade', () => {
       ],
       20,
       HOJE,
+      30,
+      undefined,
+      [
+        sessao('2026-09-01T08:00:00.000Z'),
+        sessao('2026-09-02T08:00:00.000Z'),
+        sessao('2026-09-01T09:00:00.000Z'),
+        sessao('2026-09-01T08:00:00.000Z-act', 'AC-T'),
+      ],
     );
 
     const folfox = indicadores.porProtocolo.find((p) => p.protocolo === 'FOLFOX');
@@ -109,6 +128,9 @@ describe('montarIndicadoresDeToxicidade', () => {
       ],
       10,
       HOJE,
+      30,
+      undefined,
+      [sessao('s-9')],
     );
 
     expect(indicadores.porProtocolo[0]?.totalDeSessoes).toBe(1);
@@ -124,6 +146,9 @@ describe('montarIndicadoresDeToxicidade', () => {
       ],
       10,
       HOJE,
+      30,
+      undefined,
+      [sessao('s-1'), sessao('s-2')],
     );
 
     expect(indicadores.porProtocolo[0]?.totalDeSessoes).toBe(2);
@@ -161,6 +186,9 @@ describe('montarIndicadoresDeToxicidade', () => {
       [ocorrencia({ sintoma: 'DOR', protocolo: null })],
       10,
       HOJE,
+      30,
+      undefined,
+      [sessao('s-1', null)],
     );
 
     expect(indicadores.porProtocolo).toHaveLength(0);
@@ -307,5 +335,105 @@ describe('janela anterior', () => {
 
     expect(r.janelaAnterior.comparavel).toBe(true);
     expect(r.janelaAnterior.totalDeSessoes).toBe(38);
+  });
+});
+
+/**
+ * O defeito do denominador por protocolo, cercado dos dois lados.
+ *
+ * O número que a tela mostrava era "Diarreia 9× em 9 sessões" — 100% — porque o
+ * denominador saía das OCORRÊNCIAS. Sessão do mesmo protocolo sem nenhum sintoma amarelo
+ * ou vermelho não produz ocorrência, e por isso não era contada. O erro apontava sempre
+ * para cima, e num painel de toxicidade isso significa alarme onde não há.
+ *
+ * E não era só o percentual: `amostraSuficiente` usava a mesma base, então um protocolo
+ * com 9 sessões sintomáticas entre 40 aparecia como amostra abaixo do corte de 10.
+ */
+describe('denominador por protocolo', () => {
+  const NOVE_OCORRENCIAS = Array.from({ length: 9 }, (_, indice) =>
+    ocorrencia({ sintoma: 'DIARREIA', sessaoId: `sessao-com-sintoma-${indice}` }),
+  );
+
+  /* 40 sessões do protocolo: as 9 que tiveram diarreia e 31 que não tiveram nada. */
+  const QUARENTA_SESSOES = [
+    ...Array.from({ length: 9 }, (_, i) => sessao(`sessao-com-sintoma-${i}`)),
+    ...Array.from({ length: 31 }, (_, i) => sessao(`sessao-sem-sintoma-${i}`)),
+  ];
+
+  it('o denominador é toda sessão do protocolo, não só as que tiveram sintoma', () => {
+    const indicadores = montarIndicadoresDeToxicidade(
+      NOVE_OCORRENCIAS,
+      40,
+      HOJE,
+      30,
+      undefined,
+      QUARENTA_SESSOES,
+    );
+
+    const folfox = indicadores.porProtocolo.find((p) => p.protocolo === 'FOLFOX');
+
+    expect(folfox?.totalDeSessoes).toBe(40);
+    expect(folfox?.ocorrenciasDoMaisFrequente).toBe(9);
+  });
+
+  it('amostra suficiente é medida no universo, não nas sintomáticas', () => {
+    const indicadores = montarIndicadoresDeToxicidade(
+      NOVE_OCORRENCIAS,
+      40,
+      HOJE,
+      30,
+      undefined,
+      QUARENTA_SESSOES,
+    );
+
+    expect(indicadores.porProtocolo[0]?.amostraSuficiente).toBe(true);
+  });
+
+  /**
+   * O protocolo que não adoeceu ninguém é resposta, não ausência de dado — e é a
+   * resposta mais útil que este painel pode dar. Esconder fazia parecer que todo
+   * protocolo produz toxicidade.
+   */
+  it('protocolo com sessões e nenhuma ocorrência aparece, com sintoma nulo', () => {
+    const indicadores = montarIndicadoresDeToxicidade(
+      [],
+      12,
+      HOJE,
+      30,
+      undefined,
+      Array.from({ length: 12 }, (_, i) => sessao(`s-${i}`, 'CARBO-TAXOL')),
+    );
+
+    const carbo = indicadores.porProtocolo.find((p) => p.protocolo === 'CARBO-TAXOL');
+
+    expect(carbo?.totalDeSessoes).toBe(12);
+    expect(carbo?.sintomaMaisFrequente).toBeNull();
+    expect(carbo?.ocorrenciasDoMaisFrequente).toBe(0);
+  });
+
+  /* A janela vale para o denominador também: sessão velha não engorda a base. */
+  it('sessão fora da janela não entra no denominador', () => {
+    const indicadores = montarIndicadoresDeToxicidade(
+      [ocorrencia({ sintoma: 'DOR', sessaoId: 'dentro' })],
+      10,
+      HOJE,
+      30,
+      undefined,
+      [sessao('dentro'), sessao('fora', 'FOLFOX', '2026-01-05T10:00:00.000Z')],
+    );
+
+    expect(indicadores.porProtocolo[0]?.totalDeSessoes).toBe(1);
+  });
+
+  /**
+   * O sentido contrário: quem não informa o universo não recebe tabela por protocolo.
+   * Devolver a conta antiga "só com o que eu tenho" é o que produziu o defeito.
+   */
+  it('sem a lista de sessões, porProtocolo vem vazio em vez de errado', () => {
+    const indicadores = montarIndicadoresDeToxicidade(NOVE_OCORRENCIAS, 40, HOJE);
+
+    expect(indicadores.porProtocolo).toHaveLength(0);
+    /* As taxas gerais continuam, porque o universo delas foi informado. */
+    expect(indicadores.taxas[0]?.totalDeSessoes).toBe(40);
   });
 });
