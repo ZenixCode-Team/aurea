@@ -35,6 +35,8 @@ enum PerfilDeUsuario {
 /// Regra 6. Quem edita o algoritmo muda o risco de todos os pacientes de uma vez;
 /// quem está de plantão atende um. Não pode ser a mesma permissão, e o perfil sozinho
 /// não separa — por isso permissão é concessão nominal e auditável, não campo booleano.
+/// Valor novo entra SEMPRE no fim — mesma razão de `FuncaoProfissional`: em MySQL o ENUM
+/// é ordinal, e inserir no meio troca o significado das linhas existentes.
 enum Permissao {
   ATENDER_PLANTAO
   VER_HISTORICO_DE_PACIENTE
@@ -45,6 +47,15 @@ enum Permissao {
   GERENCIAR_CADASTROS
   GERENCIAR_USUARIOS
   EXPORTAR_CONJUNTO_DE_PESQUISA
+  /// Assinar que os cortes clínicos de um conjunto de limiares estão certos.
+  ///
+  /// Separada de PUBLICAR_ALGORITMO porque são atos diferentes: publicar é operação
+  /// (trocar o conjunto ativo), validar é responsabilidade técnica sobre o CONTEÚDO dos
+  /// cortes. O código já dizia isso em comentário e não implementava — as duas rotas
+  /// exigiam a mesma permissão, e o resultado era um impasse: validar pede também ficha
+  /// de profissional de saúde, e a única conta com PUBLICAR_ALGORITMO é a de
+  /// administração, que não tem ficha. Ninguém no sistema conseguia validar nada.
+  VALIDAR_ALGORITMO
 }
 
 model Usuario {
@@ -155,12 +166,16 @@ enum ECOG {
   NAO_AVALIADO
 }
 
+/// Valor novo entra SEMPRE no fim. Em MySQL, ENUM é ordinal: acrescentar no fim é
+/// metadado (INPLACE, sem reescrever a tabela); inserir no meio ou reordenar reescreve
+/// e troca o significado das linhas que já existem.
 enum FuncaoProfissional {
   MEDICO
   ENFERMEIRO
   TECNICO_DE_ENFERMAGEM
   NUTRICIONISTA
   PSICOLOGO
+  FARMACEUTICO
 }
 
 model Profissional {

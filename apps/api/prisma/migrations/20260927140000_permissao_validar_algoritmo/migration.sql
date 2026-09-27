@@ -1,0 +1,32 @@
+-- Acrescenta VALIDAR_ALGORITMO ao fim de `concessoes_de_permissao.permissao`.
+--
+-- POR QUE. Validar clinicamente um conjunto de limiares exigia PUBLICAR_ALGORITMO *e*
+-- ficha de profissional de saúde. No banco, a única conta com PUBLICAR_ALGORITMO é a de
+-- administração, que não tem ficha; os profissionais têm ficha e não têm a permissão.
+-- Resultado: ninguém conseguia validar, e todo conjunto ficava marcado "não validado
+-- clinicamente" para sempre — inclusive o que está publicado e classificando pacientes.
+--
+-- Publicar e validar são atos diferentes, de responsabilidades diferentes. O comentário
+-- em `admin.ts` já afirmava isso; o código usava a mesma permissão para os dois.
+--
+-- Seguro em tabela quente: em MySQL 8, acrescentar valor NO FIM de um ENUM que segue com
+-- menos de 256 valores é mudança só de metadado — ALGORITHM=INSTANT, sem reescrever linha
+-- e sem lock. Inserir no meio, reordenar ou remover exigiria reescrita e trocaria o
+-- significado das linhas existentes, porque o ENUM é armazenado pelo ordinal.
+--
+-- NÃO concede a permissão a ninguém. Quem assina responsabilidade clínica é decisão do
+-- serviço, não de migration — o administrador concede pela tela de equipe. O seed de
+-- desenvolvimento concede ao médico de demonstração, para o fluxo ser exercitável local.
+--
+-- ROLLBACK: se alguma linha já usar o valor, ela é convertida para string vazia pelo
+-- MySQL. Antes de reverter:
+--   SELECT usuarioId FROM concessoes_de_permissao WHERE permissao = 'VALIDAR_ALGORITMO';
+-- e remova essas concessões primeiro.
+--
+--   ALTER TABLE `concessoes_de_permissao` MODIFY `permissao`
+--     ENUM('ATENDER_PLANTAO','VER_HISTORICO_DE_PACIENTE','REGISTRAR_INTERVENCAO',
+--          'EDITAR_ALGORITMO','PUBLICAR_ALGORITMO','EDITAR_ORIENTACAO',
+--          'GERENCIAR_CADASTROS','GERENCIAR_USUARIOS','EXPORTAR_CONJUNTO_DE_PESQUISA') NOT NULL;
+
+-- AlterTable
+ALTER TABLE `concessoes_de_permissao` MODIFY `permissao` ENUM('ATENDER_PLANTAO', 'VER_HISTORICO_DE_PACIENTE', 'REGISTRAR_INTERVENCAO', 'EDITAR_ALGORITMO', 'PUBLICAR_ALGORITMO', 'EDITAR_ORIENTACAO', 'GERENCIAR_CADASTROS', 'GERENCIAR_USUARIOS', 'EXPORTAR_CONJUNTO_DE_PESQUISA', 'VALIDAR_ALGORITMO') NOT NULL;
