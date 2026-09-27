@@ -11,9 +11,15 @@
  * resposta vira amarelo ou vermelho — muda dezenas de vezes durante a validação e
  * não pode esperar deploy.
  *
- * Transformar a árvore em dado também significaria construir um montador de
+ * Transformar a árvore INTEIRA em dado também significaria construir um montador de
  * formulário, com campo sem tipo e validação genérica. É um segundo produto, e
  * nada na especificação pede isso.
+ *
+ * A fronteira, porém, não é mais "só código": o admin pode ACRESCENTAR pergunta ao
+ * fim de um sintoma existente sem tocar deploy (ADR-006). A base — sintomas, portas,
+ * campos abaixo — continua código, imutável em runtime; `montarArvore`
+ * (`perguntas-cadastradas.ts`) é o único jeito de estender essa base, e só estende,
+ * nunca reescreve ou reordena o que já existe.
  */
 
 /** Os sintomas do MVP. Cada um custa uma árvore, um conjunto de limiares e um texto de orientação. */
@@ -67,6 +73,20 @@ export interface DefinicaoDeCampo {
   readonly opcoes?: readonly string[];
   /** Texto curto exibido abaixo do campo. Linguagem de paciente, nunca termo técnico. */
   readonly ajuda?: string;
+  /**
+   * Rótulo de tela para cada valor de `opcoes`. Viaja com a árvore — nenhum cliente
+   * (web, iOS) mantém mapa local — porque um mapa local é como `ABDOMINAL` vazou cru
+   * pra tela em vez de "Barriga" (Lei 1: o paciente nunca vê o valor bruto).
+   */
+  readonly rotulosDasOpcoes?: Readonly<Record<string, string>>;
+  /**
+   * Ausente = `true`. Toda pergunta da base é obrigatória; pergunta cadastrada pelo
+   * admin nasce opcional (ADR-006) porque um rascunho de check-in aberto antes dela
+   * existir não pode ser recusado por falta de resposta a algo que nem existia.
+   */
+  readonly obrigatoria?: boolean;
+  /** Ausente = 'BASE'. 'CADASTRADA' é o que a tela de admin acrescentou (ADR-006). */
+  readonly origem?: 'BASE' | 'CADASTRADA';
 }
 
 export interface RamoDeSintoma {
@@ -76,6 +96,27 @@ export interface RamoDeSintoma {
   readonly porta: DefinicaoDeCampo;
   readonly detalhes: readonly DefinicaoDeCampo[];
 }
+
+/** A árvore de triagem completa: a base (abaixo) mais o que o admin acrescentou. */
+export type ArvoreDeTriagem = readonly RamoDeSintoma[];
+
+/** Rótulo de tela de cada `LocalDeDor`. Fica acima da árvore porque `localizacao` a referencia. */
+export const ROTULO_DO_LOCAL_DE_DOR: Readonly<Record<LocalDeDor, string>> = {
+  ABDOMINAL: 'Barriga',
+  TORACICA: 'Peito',
+  CABECA: 'Cabeça',
+  BOCA_OU_GARGANTA: 'Boca ou garganta',
+  OSSOS_OU_ARTICULACOES: 'Ossos ou articulações',
+  LOCAL_DO_CATETER: 'No local do cateter',
+  OUTRO: 'Outro lugar',
+};
+
+/** Rótulo de tela de cada `EsforcoComFaltaDeAr`. Fica acima da árvore porque `esforco` a referencia. */
+export const ROTULO_DO_ESFORCO: Readonly<Record<EsforcoComFaltaDeAr, string>> = {
+  AO_CAMINHAR: 'Ao caminhar',
+  AO_FALAR: 'Ao falar',
+  EM_REPOUSO: 'Em repouso',
+};
 
 /**
  * A árvore, sintoma por sintoma, como está especificada em `AUREA/Triagem de sintomas.md`.
@@ -92,7 +133,7 @@ export interface RamoDeSintoma {
  *   3. DOR — a localização vira lista fechada. A lista de locais é provisória: não veio
  *      da especificação, foi montada aqui para que a localização possa virar regra.
  */
-export const ARVORE_DE_TRIAGEM: readonly RamoDeSintoma[] = [
+export const ARVORE_DE_TRIAGEM: ArvoreDeTriagem = [
   {
     sintoma: 'FEBRE',
     rotulo: 'Febre',
@@ -204,6 +245,7 @@ export const ARVORE_DE_TRIAGEM: readonly RamoDeSintoma[] = [
         tipo: 'OPCAO',
         dependeDe: { campo: 'apresentouDor', valor: true },
         opcoes: LOCAIS_DE_DOR,
+        rotulosDasOpcoes: ROTULO_DO_LOCAL_DE_DOR,
       },
       {
         campo: 'intensidade',
@@ -231,6 +273,7 @@ export const ARVORE_DE_TRIAGEM: readonly RamoDeSintoma[] = [
         tipo: 'OPCAO',
         dependeDe: { campo: 'apresentouFaltaDeAr', valor: true },
         opcoes: ESFORCOS_COM_FALTA_DE_AR,
+        rotulosDasOpcoes: ROTULO_DO_ESFORCO,
         ajuda: 'Escolha a situação mais leve em que você já sente falta de ar.',
       },
     ],
@@ -242,14 +285,18 @@ export function camposDoRamo(ramo: RamoDeSintoma): readonly DefinicaoDeCampo[] {
   return [ramo.porta, ...ramo.detalhes];
 }
 
-export function buscarRamo(sintoma: Sintoma): RamoDeSintoma {
-  const ramo = ARVORE_DE_TRIAGEM.find((candidato) => candidato.sintoma === sintoma);
+export function buscarRamo(sintoma: Sintoma, arvore: ArvoreDeTriagem = ARVORE_DE_TRIAGEM): RamoDeSintoma {
+  const ramo = arvore.find((candidato) => candidato.sintoma === sintoma);
   if (!ramo) {
     throw new Error(`Sintoma sem ramo na árvore de triagem: ${sintoma}`);
   }
   return ramo;
 }
 
-export function buscarCampo(sintoma: Sintoma, campo: string): DefinicaoDeCampo | undefined {
-  return camposDoRamo(buscarRamo(sintoma)).find((definicao) => definicao.campo === campo);
+export function buscarCampo(
+  sintoma: Sintoma,
+  campo: string,
+  arvore: ArvoreDeTriagem = ARVORE_DE_TRIAGEM,
+): DefinicaoDeCampo | undefined {
+  return camposDoRamo(buscarRamo(sintoma, arvore)).find((definicao) => definicao.campo === campo);
 }

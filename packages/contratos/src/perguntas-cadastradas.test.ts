@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { ARVORE_DE_TRIAGEM, buscarCampo, buscarRamo } from './sintomas.js';
+import { gerarCampoCadastrado, montarArvore, type PerguntaCadastrada } from './perguntas-cadastradas.js';
+
+const inchaco: PerguntaCadastrada = {
+  campo: 'cad_abc1234567',
+  sintoma: 'DOR',
+  pergunta: 'A barriga está inchada?',
+  tipo: 'OPCAO',
+  opcoes: [
+    { valor: 'op_aaaaaaaa', rotulo: 'Um pouco' },
+    { valor: 'op_bbbbbbbb', rotulo: 'Muito' },
+  ],
+  dependeDe: { campo: 'apresentouDor', valor: true },
+  ordem: 10,
+  ativa: true,
+};
+
+describe('montarArvore', () => {
+  it('acrescenta a cadastrada ao fim dos detalhes do sintoma, sem tocar a base', () => {
+    const arvore = montarArvore(ARVORE_DE_TRIAGEM, [inchaco]);
+    const dor = buscarRamo('DOR', arvore);
+    expect(dor.detalhes.at(-1)?.campo).toBe('cad_abc1234567');
+    expect(buscarRamo('DOR').detalhes).toHaveLength(2); // base intacta
+  });
+
+  it('marca origem, torna opcional e converte opções em valores + rótulos', () => {
+    const def = buscarCampo('DOR', 'cad_abc1234567', montarArvore(ARVORE_DE_TRIAGEM, [inchaco]));
+    expect(def).toMatchObject({
+      origem: 'CADASTRADA',
+      obrigatoria: false,
+      opcoes: ['op_aaaaaaaa', 'op_bbbbbbbb'],
+      rotulosDasOpcoes: { op_aaaaaaaa: 'Um pouco', op_bbbbbbbb: 'Muito' },
+    });
+  });
+
+  it('ordena cadastradas por ordem e omite inativas, salvo se pedido', () => {
+    const b = { ...inchaco, campo: 'cad_b', ordem: 1 };
+    const inativa = { ...inchaco, campo: 'cad_c', ordem: 0, ativa: false };
+    const campos = (a: ReturnType<typeof montarArvore>) =>
+      buscarRamo('DOR', a).detalhes.map((d) => d.campo);
+    expect(campos(montarArvore(ARVORE_DE_TRIAGEM, [inchaco, b, inativa]))).toEqual([
+      'localizacao', 'intensidade', 'cad_b', 'cad_abc1234567',
+    ]);
+    expect(campos(montarArvore(ARVORE_DE_TRIAGEM, [inativa], { incluirInativas: true }))).toContain('cad_c');
+  });
+
+  it('a base traz rótulo de toda opção fechada', () => {
+    const local = buscarCampo('DOR', 'localizacao');
+    expect(local?.rotulosDasOpcoes?.ABDOMINAL).toBe('Barriga');
+    for (const opcao of local?.opcoes ?? []) expect(local?.rotulosDasOpcoes?.[opcao]).toBeTruthy();
+  });
+});
+
+describe('gerarCampoCadastrado', () => {
+  it('gera chave estável e distinguível da base', () => {
+    expect(gerarCampoCadastrado()).toMatch(/^cad_[a-z0-9]{10}$/);
+  });
+});
