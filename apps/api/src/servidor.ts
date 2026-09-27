@@ -11,6 +11,7 @@ import { rotasDoPainel } from './rotas/painel.js';
 import { rotasDeCadeiras } from './rotas/cadeiras.js';
 import { rotasDeConta } from './rotas/conta.js';
 import { rotasDeAdmin } from './rotas/admin.js';
+import { rotasDePerguntas } from './rotas/perguntas.js';
 import { rotasDoPaciente } from './rotas/paciente.js';
 import { rotasDeAtendimento } from './rotas/atendimento.js';
 import { rotasDeCadastroDePacientes } from './rotas/cadastro-de-pacientes.js';
@@ -89,6 +90,7 @@ export async function montarServidor() {
   await app.register(rotasDoPainel);
   await app.register(rotasDeCadeiras);
   await app.register(rotasDeAdmin);
+  await app.register(rotasDePerguntas);
   await app.register(rotasDoPaciente);
   await app.register(rotasDeAtendimento);
   await app.register(rotasDeCadastroDePacientes);
