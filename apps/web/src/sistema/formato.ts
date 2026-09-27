@@ -179,8 +179,16 @@ export function formatarMedida(valor: number, casas = 1, unidade?: string): stri
   return unidade ? `${texto} ${unidade}` : texto;
 }
 
+/**
+ * A ÚNICA função deste arquivo que escapava de `paraData`, e logo a da idade.
+ *
+ * Data de nascimento é `@db.Date` e chega como meia-noite UTC. Com `new Date` cru, em
+ * Brasília ela vira 21h do dia anterior — e quem nasceu no dia 1º de um mês aparecia com
+ * um ano a menos durante o próprio mês de aniversário. Idade errada em ficha oncológica
+ * muda conduta.
+ */
 export function calcularIdade(nascimentoIso: string, referencia = new Date()): number {
-  const nascimento = new Date(nascimentoIso);
+  const nascimento = paraData(nascimentoIso);
   let idade = referencia.getFullYear() - nascimento.getFullYear();
   const mes = referencia.getMonth() - nascimento.getMonth();
   if (mes < 0 || (mes === 0 && referencia.getDate() < nascimento.getDate())) idade -= 1;
