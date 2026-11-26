@@ -21,6 +21,8 @@
  * check-in. Não apaga nada em nenhuma hipótese.
  */
 
+import { identidadeDe } from './elenco-de-demonstracao.js';
+
 const API = process.env.API ?? 'http://localhost:3333';
 const ORIGEM = process.env.ORIGEM ?? 'http://localhost:3210';
 const SENHA = process.env.SENHA_DEMO ?? 'aurea-demo-2026';
@@ -98,19 +100,19 @@ async function entrar(
   return r.corpo.token;
 }
 
-/* Perfis fictícios.
+/* Cenários fictícios — o que cada pessoa viveu.
  *
- * Os CPFs foram GERADOS: dígito verificador correto, para o cadastro aceitar, e
- * sequência de raiz repetida (111444777, 222555888...) para que nenhum deles possa
- * ser o CPF de uma pessoa real. Usar número plausível seria inaceitável mesmo em
- * demonstração, e usar número inválido faria o sistema recusar — o que, aliás, foi o
- * que aconteceu na primeira tentativa e provou que a validação funciona. */
-const PERFIS = [
+ * CPF, sexo e data de nascimento NÃO moram aqui: vêm de `elenco-de-demonstracao.js`,
+ * o mesmo arquivo que `dados-de-demonstracao.ts` usa. Este publicador já teve a sua
+ * própria lista de CPFs para estes mesmos nomes, e o banco de desenvolvimento terminou
+ * com onze pessoas em dobro — nome igual, CPF diferente, e por isso o índice único de
+ * `usuarios.cpf` nunca chegou a barrar nada. A listagem por nome logo abaixo ajuda,
+ * mas falha ABERTO: se a página vier vazia por erro de token ou de rede, ela conclui
+ * "não existe ninguém" e cria tudo de novo. Quem de fato impede a duplicata é o banco,
+ * e ele só impede se o CPF pedido for o mesmo dos dois lados. */
+const CENARIOS = [
   {
-    cpf: '11144477735',
     nome: 'Marisa Andrade (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1971-04-12',
     diagnostico: 'Câncer de mama (fictício)',
     protocolo: 'AC-T (demonstração)',
     // Febre alta e vômito sem reter líquido: o motor classifica como vermelho.
@@ -124,10 +126,7 @@ const PERFIS = [
     internacao: { motivo: 'Neutropenia febril (fictícia)', haDias: 12, altaHaDias: 4 },
   },
   {
-    cpf: '22255588846',
     nome: 'Rubens Tavares (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1948-09-30',
     diagnostico: 'Câncer colorretal (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     respostas: null, // nunca responde: entra no alerta de silêncio
@@ -136,10 +135,7 @@ const PERFIS = [
     internacao: { motivo: 'Desidratação (fictícia)', haDias: 2, altaHaDias: null },
   },
   {
-    cpf: '33366699957',
     nome: 'Otávio Lins (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1966-07-03',
     diagnostico: 'Câncer colorretal (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     respostas: [{ sintoma: 'DIARREIA', respostas: [ { campo: 'apresentouDiarreia', valorBooleano: true }, { campo: 'episodiosEm24h', valorNumerico: 4 }, { campo: 'presencaDeSangue', valorBooleano: false } ] }],
@@ -148,10 +144,7 @@ const PERFIS = [
     pendencia: { tipo: 'AUTORIZACAO' },
   },
   {
-    cpf: '44477700083',
     nome: 'Ivone Prado (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1959-11-17',
     diagnostico: 'Câncer de mama (fictício)',
     protocolo: 'AC-T (demonstração)',
     respostas: [
@@ -161,10 +154,7 @@ const PERFIS = [
     barreiras: [{ tipo: 'AUTORIZACAO', descricao: 'Convênio em análise (fictício)' }],
   },
   {
-    cpf: '55588811194',
     nome: 'Cleide Barros (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1983-01-22',
     diagnostico: 'Câncer de pulmão (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     respostas: null,
@@ -172,10 +162,7 @@ const PERFIS = [
     barreiras: [{ tipo: 'ANSIEDADE' }],
   },
   {
-    cpf: '66699922203',
     nome: 'Hélio Braga (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1955-06-25',
     diagnostico: 'Câncer de próstata (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     respostas: [{ sintoma: 'DOR', respostas: [ { campo: 'apresentouDor', valorBooleano: true }, { campo: 'localizacao', valorTexto: 'ABDOME' }, { campo: 'intensidade', valorNumerico: 2 } ] }],
@@ -183,10 +170,7 @@ const PERFIS = [
     barreiras: [],
   },
   {
-    cpf: '77700033340',
     nome: 'Sônia Vasques (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1978-12-01',
     diagnostico: 'Câncer de ovário (fictício)',
     protocolo: 'AC-T (demonstração)',
     respostas: [{ sintoma: 'FEBRE', respostas: [ { campo: 'apresentouFebre', valorBooleano: false } ] }],
@@ -194,10 +178,7 @@ const PERFIS = [
     barreiras: [],
   },
   {
-    cpf: '88811144450',
     nome: 'Wanderley Sales (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1962-03-14',
     diagnostico: 'Câncer gástrico (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     respostas: [{ sintoma: 'DIARREIA', respostas: [ { campo: 'apresentouDiarreia', valorBooleano: true }, { campo: 'episodiosEm24h', valorNumerico: 3 }, { campo: 'presencaDeSangue', valorBooleano: false } ] }],
@@ -205,10 +186,7 @@ const PERFIS = [
     barreiras: [{ tipo: 'FINANCEIRA' }, { tipo: 'REDE_DE_APOIO' }],
   },
   {
-    cpf: '99922255561',
     nome: 'Neusa Correia (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1946-08-19',
     diagnostico: 'Câncer de mama (fictício)',
     protocolo: 'AC-T (demonstração)',
     respostas: [{ sintoma: 'DOR', respostas: [ { campo: 'apresentouDor', valorBooleano: false } ] }],
@@ -216,10 +194,7 @@ const PERFIS = [
     barreiras: [{ tipo: 'TRANSPORTE' }],
   },
   {
-    cpf: '12345678062',
     nome: 'Gilmar Peçanha (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1974-05-09',
     diagnostico: 'Câncer colorretal (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     respostas: [{ sintoma: 'DIARREIA', respostas: [ { campo: 'apresentouDiarreia', valorBooleano: true }, { campo: 'episodiosEm24h', valorNumerico: 4 }, { campo: 'presencaDeSangue', valorBooleano: false } ] }],
@@ -227,10 +202,7 @@ const PERFIS = [
     barreiras: [],
   },
   {
-    cpf: '23456789173',
     nome: 'Lúcia Amorim (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1987-10-27',
     diagnostico: 'Câncer de colo do útero (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     respostas: [{ sintoma: 'FEBRE', respostas: [ { campo: 'apresentouFebre', valorBooleano: false } ] }],
@@ -238,10 +210,7 @@ const PERFIS = [
     barreiras: [],
   },
   {
-    cpf: '34567890256',
     nome: 'Denise Fontes (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1990-02-08',
     diagnostico: 'Linfoma (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     respostas: null,
@@ -249,6 +218,13 @@ const PERFIS = [
     barreiras: [{ tipo: 'TRABALHO', descricao: 'Sem folga para vir (fictício)' }],
   },
 ] as const;
+
+/**
+ * Cenário + identidade. `identidadeDe` estoura se um nome daqui não estiver no elenco,
+ * então divergência entre os dois publicadores morre na primeira execução em vez de
+ * virar paciente duplicado no banco.
+ */
+const PERFIS = CENARIOS.map((cenario) => ({ ...identidadeDe(cenario.nome), ...cenario }));
 
 const PROTOCOLOS = [
   { nome: 'FOLFOX (demonstração)', preparo: 25, pre: 15, infusao: 150, obs: 20, neutropenia: true, bomba: true },

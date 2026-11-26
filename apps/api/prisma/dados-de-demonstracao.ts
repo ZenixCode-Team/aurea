@@ -39,6 +39,7 @@
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { calcularOcupacao } from '@aurea/contratos';
 import { hash } from 'bcryptjs';
+import { identidadeDe, type IdentidadeDeDemonstracao } from './elenco-de-demonstracao.js';
 
 const prisma = new PrismaClient();
 
@@ -75,11 +76,14 @@ function instanteDiasAtras(dias: number, horasAntes = 2): Date {
   );
 }
 
-interface Perfil {
-  cpf: string;
+/**
+ * O CENÁRIO de uma pessoa: o que ela viveu, não quem ela é. CPF, sexo e data de
+ * nascimento vêm de `elenco-de-demonstracao.ts` e não podem ser redeclarados aqui —
+ * foi a divergência entre duas listas de CPF para os mesmos nomes que encheu o banco
+ * de desenvolvimento de gente em dobro.
+ */
+interface Cenario {
   nome: string;
-  sexo: 'FEMININO' | 'MASCULINO';
-  nascimento: string;
   diagnostico: string;
   protocolo: string;
   /** Quantos dias atrás foi o último check-in. `null` = nunca respondeu. */
@@ -155,12 +159,11 @@ const SINTOMA_CARACTERISTICO: Record<string, { sintoma: string; justificativa: s
   },
 };
 
-const PERFIS: readonly Perfil[] = [
+type Perfil = Cenario & IdentidadeDeDemonstracao;
+
+const CENARIOS: readonly Cenario[] = [
   {
-    cpf: '52998224725',
     nome: 'Marisa Andrade (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1971-04-12',
     diagnostico: 'Câncer de mama (fictício)',
     protocolo: 'AC-T (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -185,10 +188,7 @@ const PERFIS: readonly Perfil[] = [
     },
   },
   {
-    cpf: '87748248800',
     nome: 'Rubens Tavares (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1948-09-30',
     diagnostico: 'Câncer colorretal (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     diasDesdeUltimoCheckin: 8,
@@ -207,10 +207,7 @@ const PERFIS: readonly Perfil[] = [
     internacao: { motivo: 'Desidratação (fictícia)', iniciadaHaDias: 2, altaHaDias: null },
   },
   {
-    cpf: '15350946056',
     nome: 'Cleide Barros (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1983-01-22',
     diagnostico: 'Câncer de pulmão (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     diasDesdeUltimoCheckin: null,
@@ -225,10 +222,7 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [{ tipo: 'ANSIEDADE' }],
   },
   {
-    cpf: '71428793860',
     nome: 'Otávio Lins (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1966-07-03',
     diagnostico: 'Câncer colorretal (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -250,10 +244,7 @@ const PERFIS: readonly Perfil[] = [
     },
   },
   {
-    cpf: '30880324880',
     nome: 'Ivone Prado (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1959-11-17',
     diagnostico: 'Câncer de mama (fictício)',
     protocolo: 'AC-T (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -274,10 +265,7 @@ const PERFIS: readonly Perfil[] = [
     },
   },
   {
-    cpf: '46011180060',
     nome: 'Denise Fontes (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1990-02-08',
     diagnostico: 'Linfoma (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     diasDesdeUltimoCheckin: 3,
@@ -292,10 +280,7 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [{ tipo: 'TRABALHO', descricao: 'Não consegue folga para vir (fictício)' }],
   },
   {
-    cpf: '95524361503',
     nome: 'Hélio Braga (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1955-06-25',
     diagnostico: 'Câncer de próstata (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     diasDesdeUltimoCheckin: 1,
@@ -311,10 +296,7 @@ const PERFIS: readonly Perfil[] = [
     suspenderTratamento: true,
   },
   {
-    cpf: '19238452047',
     nome: 'Sônia Vasques (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1978-12-01',
     diagnostico: 'Câncer de ovário (fictício)',
     protocolo: 'AC-T (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -329,10 +311,7 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [],
   },
   {
-    cpf: '63913862005',
     nome: 'Wanderley Sales (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1962-03-14',
     diagnostico: 'Câncer gástrico (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     diasDesdeUltimoCheckin: 2,
@@ -347,10 +326,7 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [{ tipo: 'FINANCEIRA' }, { tipo: 'REDE_DE_APOIO' }],
   },
   {
-    cpf: '24184566040',
     nome: 'Neusa Correia (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1946-08-19',
     diagnostico: 'Câncer de mama (fictício)',
     protocolo: 'AC-T (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -365,10 +341,7 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [{ tipo: 'TRANSPORTE' }],
   },
   {
-    cpf: '84931920063',
     nome: 'Gilmar Peçanha (fictício)',
-    sexo: 'MASCULINO',
-    nascimento: '1974-05-09',
     diagnostico: 'Câncer colorretal (fictício)',
     protocolo: 'FOLFOX (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -386,10 +359,7 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [],
   },
   {
-    cpf: '40483558007',
     nome: 'Lúcia Amorim (fictícia)',
-    sexo: 'FEMININO',
-    nascimento: '1987-10-27',
     diagnostico: 'Câncer de colo do útero (fictício)',
     protocolo: 'Pembrolizumabe (demonstração)',
     diasDesdeUltimoCheckin: 0,
@@ -404,6 +374,16 @@ const PERFIS: readonly Perfil[] = [
     barreiras: [],
   },
 ];
+
+/**
+ * Cenário + identidade. O `identidadeDe` estoura se um nome aqui não estiver no
+ * elenco, então divergência entre os dois publicadores morre na primeira execução em
+ * vez de virar paciente duplicado no banco.
+ */
+const PERFIS: readonly Perfil[] = CENARIOS.map((cenario) => ({
+  ...identidadeDe(cenario.nome),
+  ...cenario,
+}));
 
 /**
  * A explicação gravada com a classificação, no formato que o motor produz.

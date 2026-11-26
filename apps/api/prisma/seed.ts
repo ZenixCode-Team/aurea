@@ -153,6 +153,33 @@ async function main() {
     },
   });
 
+  // ---- farmacêutico ----
+  // Só LEITURA de prontuário. Conferência de prescrição e de interação é o trabalho
+  // dele, e para isso ele precisa ler alergia, comorbidade e o que está prescrito —
+  // não precisa atender plantão nem registrar conduta clínica. REGISTRAR_INTERVENCAO
+  // fica DE FORA de propósito: `Intervencao` pendura em `SessaoDeTriagem`, que é
+  // sintoma relatado pelo paciente. Conferência de farmácia nasce da PRESCRIÇÃO, não
+  // de sintoma, e não tem onde ser gravada hoje sem distorcer o significado da tabela.
+  // Enquanto não existir registro próprio, a conferência fica fora do sistema — e isso
+  // é decisão consciente do João, não esquecimento. Ver a resposta ao MAESTRO.
+  const usuarioFarmaceutico = await prisma.usuario.create({
+    data: {
+      email: 'farmaceutico@aurea.local',
+      senhaHash,
+      perfil: 'PROFISSIONAL',
+      permissoes: { create: [{ permissao: 'VER_HISTORICO_DE_PACIENTE' }] },
+    },
+  });
+
+  await prisma.profissional.create({
+    data: {
+      usuarioId: usuarioFarmaceutico.id,
+      nome: 'Farmacêutico de demonstração',
+      funcao: 'FARMACEUTICO',
+      registroDoConselho: 'CRF-XX 000000',
+    },
+  });
+
   // ---- conjunto de limiares provisório ----
   const conjunto = await prisma.conjuntoDeLimiares.create({
     data: {
@@ -411,7 +438,9 @@ async function main() {
   console.log(`  biblioteca: ${biblioteca.criados} verbetes publicados (rascunho, sem autoria clínica)`);
   console.log(`  conjunto de limiares: ${VERSAO_DO_CONJUNTO_RASCUNHO} (NÃO validado clinicamente)`);
   console.log(`  regras de corte: ${REGRAS_DO_RASCUNHO.length}`);
-  console.log(`  admin: admin@aurea.local | enfermagem: enfermagem@aurea.local | senha: ${SENHA_DE_DEMONSTRACAO}`);
+  console.log(`  admin: admin@aurea.local | enfermagem: enfermagem@aurea.local`);
+  console.log(`  médico: medico@aurea.local | farmacêutico: farmaceutico@aurea.local`);
+  console.log(`  senha de todos: ${SENHA_DE_DEMONSTRACAO}`);
   console.log(`  administrador criado: ${admin.email}`);
 }
 
